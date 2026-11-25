@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-bg: #0b0d11;
+  --color-surface: #0f1115;
+  --color-surface-2: #151820;
+  --color-surface-3: #1c2029;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-line-2: rgba(255, 255, 255, 0.12);
+  --color-ink: #e8eaed;
+  --color-ink-2: #9aa0aa;
+  --color-ink-3: #6b717c;
+  --color-grid: #20242d;
+  --color-pos: #1fbf8f;
+  --color-neg: #f0605a;
+  --color-accent: #7c8cff;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(124, 140, 255, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(31, 191, 143, 0.05), transparent 60%),
+    var(--color-bg);
+  min-height: 100vh;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar { height: 8px; width: 8px; }
+::-webkit-scrollbar-thumb { background: #262b35; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }

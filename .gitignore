@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules
+dist
+*.tsbuildinfo
+
+# market data is fetched locally from Yahoo Finance and must not be redistributed
+public/data/
+
+# private working notes
+docs/plans/
+
+# local editor, OS and tool files
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# secrets
+.env
+.env.*
