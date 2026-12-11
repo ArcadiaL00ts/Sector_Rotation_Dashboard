@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { DIVERGING_STOPS } from "../lib/color";
-import { FLOW_WEIGHTS } from "../lib/indicators";
+import { ACTIVITY_WEIGHTS, DIRECTION_WEIGHTS } from "../lib/indicators";
 import { spring } from "../lib/motion";
 import { BUCKETS, GATE, MIN_HISTORY, MIN_MIGRATION } from "../lib/options";
 import { OPTION_THEMES, SECTORS, THEMES } from "../lib/sectors";
@@ -15,7 +15,7 @@ const SECTIONS = [
   { id: "volume", label: "Volume metrics" },
   { id: "price", label: "Price metrics" },
   { id: "rotation", label: "Rotation Matrix" },
-  { id: "flow", label: "Participation Score" },
+  { id: "flow", label: "Activity and Direction" },
   { id: "regime", label: "Regime" },
   { id: "themes", label: "Themes" },
   { id: "options", label: "Options" },
@@ -91,22 +91,26 @@ function MetricCard({
   );
 }
 
-/* ---------- Flow Score weight bar ---------- */
+/* ---------- score weight bars ---------- */
 
-const FLOW_PARTS = [
-  { key: "volRsi", label: "Volume RSI", color: "#7c8cff", role: "Leading: participation trend" },
-  { key: "rvol", label: "RVOL percentile", color: "#1fbf8f", role: "Intensity: how unusual today is" },
-  { key: "upDown", label: "Up/Down Volume", color: "#e9b949", role: "Direction: buying or selling" },
-  { key: "rsMom", label: "RS-Momentum", color: "#f0605a", role: "Outcome: beating SPY or not" },
-] as const;
+type Part = { key: string; label: string; color: string; role: string; w: number };
 
-function WeightBar() {
+const ACTIVITY_PARTS: Part[] = [
+  { key: "volRsi", label: "Volume RSI", color: "#7c8cff", role: "Trend: is volume building?", w: ACTIVITY_WEIGHTS.volRsi },
+  { key: "rvol", label: "RVOL percentile", color: "#1fbf8f", role: "Level: how unusual today is", w: ACTIVITY_WEIGHTS.rvol },
+];
+const DIRECTION_PARTS: Part[] = [
+  { key: "upDown", label: "Up/Down Volume", color: "#e9b949", role: "Volume on up days vs down days", w: DIRECTION_WEIGHTS.upDown },
+  { key: "rsMom", label: "RS-Momentum", color: "#f0605a", role: "Relative strength speeding up or fading", w: DIRECTION_WEIGHTS.rsMom },
+];
+
+function WeightBar({ parts }: { parts: Part[] }) {
   const [hover, setHover] = useState<string | null>(null);
   return (
     <div>
       <div className="flex h-12 w-full gap-[2px] overflow-hidden rounded-xl">
-        {FLOW_PARTS.map((p, i) => {
-          const w = FLOW_WEIGHTS[p.key];
+        {parts.map((p, i) => {
+          const w = p.w;
           const dim = hover != null && hover !== p.key;
           return (
             <motion.div key={p.key}
@@ -121,15 +125,15 @@ function WeightBar() {
           );
         })}
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {FLOW_PARTS.map((p) => (
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {parts.map((p) => (
           <motion.div key={p.key} onHoverStart={() => setHover(p.key)} onHoverEnd={() => setHover(null)}
             whileHover={{ y: -2 }} transition={spring.snappy}
             className={`rounded-lg border px-3 py-2 transition-colors ${hover === p.key ? "border-line-2 bg-surface-3" : "border-line bg-surface-2"}`}>
             <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
               {p.label}
-              <span className="tabular ml-auto text-ink-2">{pct(FLOW_WEIGHTS[p.key])}</span>
+              <span className="tabular ml-auto text-ink-2">{pct(p.w)}</span>
             </div>
             <div className="mt-0.5 text-[11px] text-ink-3">{p.role}</div>
           </motion.div>
@@ -197,7 +201,7 @@ export function Methodology() {
 
   const cyc = SECTORS.filter((s) => s.style === "Cyclical").map((s) => s.ticker).join(", ");
   const def = SECTORS.filter((s) => s.style === "Defensive").map((s) => s.ticker).join(", ");
-  const W = FLOW_WEIGHTS;
+  const A = ACTIVITY_WEIGHTS, D = DIRECTION_WEIGHTS;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
@@ -234,8 +238,9 @@ export function Methodology() {
             <p>
               The metrics fall into three groups. <span className="text-ink">Volume metrics</span> show where attention and money are going.{" "}
               <span className="text-ink">Price metrics</span> show whether that money is pushing prices. The <span className="text-ink">Rotation Matrix</span>{" "}
-              shows which sectors are beating the market and whether that is speeding up or fading. The <span className="text-ink">Participation Score</span>{" "}
-              combines them into one ranking. Below the sectors, a <span className="text-ink">theme layer</span> shows which part of a sector is
+              shows which sectors are beating the market and whether that is speeding up or fading. Two scores
+              summarize them: <span className="text-ink">Activity</span> (how busy trading is, either way) and{" "}
+              <span className="text-ink">Direction</span> (which way the money leans), which drives the rankings. Below the sectors, a <span className="text-ink">theme layer</span> shows which part of a sector is
               leading it, and the <span className="text-ink">Options tab</span> shows what kind of exposure is being built and over what horizon.
             </p>
           </div>
@@ -381,37 +386,52 @@ export function Methodology() {
           </div>
         </Section>
 
-        <Section id="flow" kicker="Composite" title="Participation Score (0 to 100)">
-          <div className="max-w-3xl text-[14px] leading-relaxed text-ink-2">
+        <Section id="flow" kicker="Composite" title="Activity and Direction scores (0 to 100)">
+          <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
             <p>
-              One number that answers: <span className="text-ink">how much activity is pressing into this sector, and is it winning?</span> Each
-              input is first converted to a 0 to 100 scale, then combined with fixed weights. It was called the Flow Score in earlier versions;
-              the math is unchanged. It was renamed because most of its weight is volume, which measures participation, not the direction of money.
+              Two numbers, each answering one question. <span className="text-ink">Activity: how busy is this sector, compared with its own
+              normal?</span> <span className="text-ink">Direction: is the money leaning in or out?</span> Each input is first converted to a 0 to
+              100 scale, then combined with fixed weights.
+            </p>
+            <p>
+              Earlier versions blended all four inputs into one Participation Score. Two thirds of its weight was volume, which has no sign, so a
+              heavy selloff could rank near the top. Splitting them means a busy sector is never mistaken for one money is flowing into. The
+              rankings ("Money flowing in and out", the pulse strip, the regime gauge) use Direction.
             </p>
           </div>
-          <div className="mt-5 rounded-2xl border border-line bg-surface/85 p-5">
-            <WeightBar />
-            <Formula>
-              Participation = {pct(W.volRsi)} × Volume RSI + {pct(W.rvol)} × RVOL percentile + {pct(W.upDown)} × UpDownScore + {pct(W.rsMom)} × MomentumScore
-            </Formula>
+          <div className="mt-5 grid gap-4 xl:grid-cols-2">
+            <div className="rounded-2xl border border-line bg-surface/85 p-5">
+              <h3 className="mb-3 text-[15px] font-semibold text-ink">Activity</h3>
+              <WeightBar parts={ACTIVITY_PARTS} />
+              <Formula>Activity = {pct(A.volRsi)} × Volume RSI + {pct(A.rvol)} × RVOL percentile</Formula>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface/85 p-5">
+              <h3 className="mb-3 text-[15px] font-semibold text-ink">Direction</h3>
+              <WeightBar parts={DIRECTION_PARTS} />
+              <Formula>Direction = {pct(D.upDown)} × UpDownScore + {pct(D.rsMom)} × MomentumScore</Formula>
+            </div>
+          </div>
+          <div className="mt-4 rounded-2xl border border-line bg-surface/85 p-5">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-[13px]">
                 <thead>
                   <tr className="text-left text-[11px] uppercase tracking-wider text-ink-3">
                     <th className="py-2 pr-4 font-medium">Input</th>
+                    <th className="py-2 pr-4 font-medium">Score</th>
                     <th className="py-2 pr-4 font-medium">Weight</th>
                     <th className="py-2 font-medium">Converted to 0 to 100 by</th>
                   </tr>
                 </thead>
                 <tbody className="text-ink-2">
                   {[
-                    ["Volume RSI", W.volRsi, "Used as-is, it is already 0 to 100."],
-                    ["RVOL percentile", W.rvol, "Rank of today's RVOL within the last 120 sessions of that sector. Adjusts for sectors that are always busier or quieter."],
-                    ["Up/Down Volume", W.upDown, "50 + log2(ratio) × 40, capped at 0 and 100. A ratio of 1 scores 50, 2 scores 90, 0.5 scores 10."],
-                    ["RS-Momentum", W.rsMom, "50 + (RS-Momentum - 100) × 25, capped. +2 standard deviations scores 100, -2 scores 0."],
-                  ].map(([name, w, how]) => (
+                    ["Volume RSI", "Activity", A.volRsi, "Used as-is, it is already 0 to 100."],
+                    ["RVOL percentile", "Activity", A.rvol, "Rank of today's RVOL within the last 120 sessions of that sector. Adjusts for sectors that are always busier or quieter."],
+                    ["Up/Down Volume", "Direction", D.upDown, "50 + log2(ratio) × 40, capped at 0 and 100. A ratio of 1 scores 50, 2 scores 90, 0.5 scores 10."],
+                    ["RS-Momentum", "Direction", D.rsMom, "50 + (RS-Momentum - 100) × 25, capped. +2 standard deviations scores 100, -2 scores 0."],
+                  ].map(([name, score, w, how]) => (
                     <tr key={name as string} className="border-t border-line transition-colors hover:bg-surface-2">
                       <td className="py-2 pr-4 font-medium text-ink">{name}</td>
+                      <td className="py-2 pr-4">{score}</td>
                       <td className="tabular py-2 pr-4 text-ink">{pct(w as number)}</td>
                       <td className="py-2">{how}</td>
                     </tr>
@@ -424,16 +444,16 @@ export function Methodology() {
           <div className="mt-5 grid gap-4 xl:grid-cols-3">
             {[
               {
-                t: "Why Volume RSI carries the most weight",
-                b: "It is the more leading of the two volume signals. RVOL is a one-day level, so its spikes tend to land on the same day as the price move or news that caused them; it confirms more than it anticipates. Volume RSI measures the trend in participation. Accumulation usually shows up as volume building over several sessions before price breaks out, and a rate-of-change measure picks that up earlier than a level does.",
+                t: "Activity: trend and level, equally",
+                b: "Volume RSI is the trend (has volume been building over several sessions?), which tends to show up before a breakout. RVOL is the level (is today genuinely unusual?), which guards against Volume RSI reading high while absolute volume is still below normal. Neither is clearly better, so they share the score equally.",
               },
               {
-                t: "Why RVOL stays close behind",
-                b: `Volume RSI only sees day-over-day changes, so it can read high even when absolute volume is still below normal. RVOL anchors the score to whether activity is genuinely unusual. The two are kept within ${Math.round(Math.abs(W.volRsi - W.rvol) * 100)} points of each other so neither dominates, and together they make up ${pct(W.volRsi + W.rvol)} of the score.`,
+                t: "Direction: volume first, price second",
+                b: `Up/Down Volume (${pct(D.upDown)}) carries slightly more than RS-Momentum (${pct(D.rsMom)}) because it is built from volume and tends to turn first. RS-Momentum is built from price, so it confirms rotation after the volume has shown up. Because the up/down ratio is volume-weighted, Direction already favors moves made on heavy volume.`,
               },
               {
-                t: "Why direction and momentum were trimmed",
-                b: `Up/Down Volume (${pct(W.upDown)}) and RS-Momentum (${pct(W.rsMom)}) were reduced to fund the volume signals. RS-Momentum was cut slightly more because it is built from price, so it tends to confirm rotation after the volume has already shown up. Both stay in the score because volume alone has no direction: without them a heavy selloff would look like strong inflow.`,
+                t: "Reading the two together",
+                b: "High Activity with high Direction: busy and accumulating. High Activity with low Direction: busy because it is being sold. Low Activity with high Direction: drifting up on thin volume, so less conviction. Low Activity with low Direction: neglected. Options skew is a third, separate read: it measures hedging demand, not flow.",
               },
             ].map((c, i) => (
               <motion.div key={c.t}
@@ -448,21 +468,21 @@ export function Methodology() {
 
           <div className="mt-4 rounded-xl border border-[#e9b949]/25 bg-[#e9b949]/[0.06] px-4 py-3 text-[13px] leading-relaxed text-[#e9cf8a]">
             <span className="font-semibold">Honest caveat: </span>
-            these weights come from reasoning about how each signal behaves, not from a backtest. Since {pct(W.volRsi + W.rvol)} of the score is
-            now direction-agnostic volume, a heavy-volume selloff can still score in the 50s or 60s. Read the score together with the 1D change,
-            Up/Down Volume and the Rotation Matrix quadrant. A score near 50 means mixed signals, not quiet.
+            these weights come from reasoning about how each signal behaves, not from a backtest. Direction looks back 20 sessions for Up/Down
+            Volume, so a single sharp day moves it less than it moves the 1D change. A Direction near 50 means mixed signals, not quiet; check
+            Activity to tell the two apart.
           </div>
         </Section>
 
         <Section id="regime" kicker="Summary" title="Regime gauge">
           <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
             <p>
-              Average Participation Score of the cyclical sectors ({cyc}) minus the average of the defensive sectors ({def}), each averaged over the last 5
+              Average Direction Score of the cyclical sectors ({cyc}) minus the average of the defensive sectors ({def}), each averaged over the last 5
               sessions to reduce noise. A gap of +5 or more reads as a risk-on tilt, -5 or less as a defensive tilt, and anything in between as
               balanced.
             </p>
             <p>
-              "Money flowing in" and "Money flowing out" list the three highest and lowest Participation Scores for the selected session. Quadrant shifts
+              "Money flowing in" and "Money flowing out" list the three highest and lowest Direction Scores for the selected session, with Activity beside each. Quadrant shifts
               list every sector whose Rotation Matrix quadrant differs from 5 sessions earlier.
             </p>
           </div>
@@ -477,7 +497,7 @@ export function Methodology() {
             </p>
             <p>
               The math is the same as for sectors, with one change: RS-Ratio and RS-Momentum are measured against the{" "}
-              <span className="text-ink">parent sector ETF</span> instead of SPY, so the mini rotation chart and the Participation Score's
+              <span className="text-ink">parent sector ETF</span> instead of SPY, so the mini rotation chart and the Direction Score's
               momentum term are relative to the parent. RVOL, Volume RSI and Up/Down Volume are the theme's own.
             </p>
             <p>
@@ -548,7 +568,7 @@ export function Methodology() {
               ]}
             />
             <MetricCard icon="pulse" title="Options Sentiment (0 to 100)" tint="#5b9dff"
-              what="Where today's skew and put/call open interest sit within the sector's own snapshot history. Kept separate: it is never blended into the Participation Score until it has been tested."
+              what="Where today's skew and put/call open interest sit within the sector's own snapshot history. Kept separate: it is never blended into the Activity or Direction scores until it has been tested."
               formula={<>Sentiment = 100 - average(percentile of 30D skew, percentile of put/call OI)</>}
               read={[
                 <>Low: protection is in unusually high demand for this sector. High: unusually little.</>,

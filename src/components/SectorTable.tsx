@@ -31,24 +31,27 @@ const COLS: Col[] = [
   { key: "ud", label: "Up/Dn Vol", hint: "20-day up-day volume over down-day volume", get: (s, i) => s.udRatio[i],
     render: (s, i) => <span className={s.udRatio[i] >= 1 ? "text-pos" : "text-neg"}>{Number.isFinite(s.udRatio[i]) ? s.udRatio[i].toFixed(2) : "n/a"}</span> },
   { key: "share", label: "Share shift", hint: "Dollar-volume share vs 60-day norm", get: (s, i) => s.shareDev[i], render: (s, i) => signed(s.shareDev[i], 0) },
-  { key: "flow", label: "Participation", hint: "Participation Score, 0 to 100: how much activity is pressing into the sector", get: (s, i) => s.flow[i],
-    render: (s, i) => {
-      const f = s.flow[i];
-      return (
-        <span className="flex items-center justify-end gap-2">
-          <span className="relative hidden h-1.5 w-14 overflow-hidden rounded-full bg-surface-3 sm:block">
-            <motion.span initial={{ width: 0 }} animate={{ width: `${f || 0}%` }} transition={spring.gentle}
-              className="absolute inset-y-0 left-0 rounded-full" style={{ background: f >= 50 ? "#1fbf8f" : "#f0605a" }} />
-          </span>
-          <span className="w-6 font-semibold text-ink">{Number.isFinite(f) ? f.toFixed(0) : "n/a"}</span>
-        </span>
-      );
-    } },
+  { key: "activity", label: "Activity", hint: "Activity Score, 0 to 100: how unusual and how expanding trading is. No direction: a heavy selloff scores high too",
+    get: (s, i) => s.activity[i], render: (s, i) => scoreBar(s.activity[i], "#7c8cff") },
+  { key: "direction", label: "Direction", hint: "Direction Score, 0 to 100: above 50 means volume leans to up days and relative strength is improving",
+    get: (s, i) => s.direction[i], render: (s, i) => scoreBar(s.direction[i], s.direction[i] >= 50 ? "#1fbf8f" : "#f0605a") },
 ];
+
+function scoreBar(f: number, color: string) {
+  return (
+    <span className="flex items-center justify-end gap-2">
+      <span className="relative hidden h-1.5 w-14 overflow-hidden rounded-full bg-surface-3 sm:block">
+        <motion.span initial={{ width: 0 }} animate={{ width: `${f || 0}%` }} transition={spring.gentle}
+          className="absolute inset-y-0 left-0 rounded-full" style={{ background: color }} />
+      </span>
+      <span className="w-6 font-semibold text-ink">{Number.isFinite(f) ? f.toFixed(0) : "n/a"}</span>
+    </span>
+  );
+}
 
 export function SectorTable({ model, start, asOf, index }: { model: Model; start: number; asOf: number; index?: number }) {
   const { hoverTicker, setHoverTicker, openSector } = useDash();
-  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "flow", dir: -1 });
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "direction", dir: -1 });
 
   const rows = useMemo(() => {
     const col = COLS.find((c) => c.key === sort.key);
@@ -65,7 +68,7 @@ export function SectorTable({ model, start, asOf, index }: { model: Model; start
     <Panel index={index} emblem="steps" title="Sector Leaderboard" tint="#9887ef"
       subtitle="Click a header to sort, click a row for the full sector breakdown">
       <div className="-mx-4 overflow-x-auto sm:-mx-5">
-        <table className="w-full min-w-[860px] border-separate border-spacing-0 text-[13px]">
+        <table className="w-full min-w-[960px] border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr className="text-[11px] uppercase tracking-wider text-ink-3">
               <th className="px-5 pb-2 text-left font-medium">Sector</th>

@@ -25,19 +25,21 @@ export function ThemeSection({ parent, themes, loaded, i, width }: {
     return <p className="text-xs text-ink-3">Theme data is not loaded yet. Use Refresh data to fetch it.</p>;
   }
   const missing = listed.filter((t) => !mine.some((m) => m.theme.ticker === t.ticker));
-  const ranked = [...mine].sort((a, b) => (b.flow[i] || 0) - (a.flow[i] || 0));
+  const ranked = [...mine].sort((a, b) => (b.direction[i] || 0) - (a.direction[i] || 0));
+  const score = (x: number) => (Number.isFinite(x) ? x.toFixed(0) : "n/a");
 
   return (
     <div>
       <MiniRrg themes={mine} i={i} width={width} hover={hover} setHover={setHover} parentName={parent.sector.short} />
       <div className="-mx-1 mt-3 overflow-x-auto">
-        <table className="w-full min-w-[480px] border-separate border-spacing-0 text-[12px]">
+        <table className="w-full min-w-[540px] border-separate border-spacing-0 text-[12px]">
           <thead>
             <tr className="text-[10px] uppercase tracking-wider text-ink-3">
               <th className="px-1 pb-1.5 text-left font-medium">Theme</th>
               <th className="px-1 pb-1.5 text-right font-medium" title="1-day price change">1D</th>
               <th className="px-1 pb-1.5 text-right font-medium" title="Relative volume: volume vs its 20-day average">RVOL</th>
-              <th className="px-1 pb-1.5 text-right font-medium" title="Participation Score, 0 to 100, with momentum measured vs the parent sector">Particip.</th>
+              <th className="px-1 pb-1.5 text-right font-medium" title="Activity Score, 0 to 100: how busy trading is, either way">Activity</th>
+              <th className="px-1 pb-1.5 text-right font-medium" title="Direction Score, 0 to 100, with momentum measured vs the parent sector">Direction</th>
               <th className="px-1 pb-1.5 text-right font-medium" title={`Rotation quadrant vs ${parent.sector.ticker}`}>vs {parent.sector.ticker}</th>
             </tr>
           </thead>
@@ -54,7 +56,8 @@ export function ThemeSection({ parent, themes, loaded, i, width }: {
                 </td>
                 <td className={`border-t border-line px-1 py-1.5 text-right ${tone(t.chg1d[i]) === "neg" ? "text-neg" : "text-pos"}`}>{fmtPct(t.chg1d[i], 2)}</td>
                 <td className={`border-t border-line px-1 py-1.5 text-right ${t.rvol[i] >= 1.5 ? "font-semibold text-[#e9b949]" : "text-ink"}`}>{fmtX(t.rvol[i])}</td>
-                <td className="border-t border-line px-1 py-1.5 text-right font-semibold text-ink">{Number.isFinite(t.flow[i]) ? t.flow[i].toFixed(0) : "n/a"}</td>
+                <td className="border-t border-line px-1 py-1.5 text-right text-ink-2">{score(t.activity[i])}</td>
+                <td className={`border-t border-line px-1 py-1.5 text-right font-semibold ${t.direction[i] >= 50 ? "text-pos" : "text-neg"}`}>{score(t.direction[i])}</td>
                 <td className="border-t border-line px-1 py-1.5 text-right"><QuadrantPill q={t.quadrant[i]} /></td>
               </tr>
             ))}

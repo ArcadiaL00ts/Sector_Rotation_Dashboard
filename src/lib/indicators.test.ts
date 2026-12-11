@@ -1,15 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { sma, ema, rsi, rvol, upDownVolRatio, rrg, quadrant, flowScore, FLOW_WEIGHTS } from "./indicators";
+import {
+  sma, ema, rsi, rvol, upDownVolRatio, rrg, quadrant, activityScore, directionScore, ACTIVITY_WEIGHTS, DIRECTION_WEIGHTS,
+} from "./indicators";
 
-describe("flow score", () => {
-  it("weights sum to 1 and keep RVOL and Volume RSI close", () => {
-    const sum = Object.values(FLOW_WEIGHTS).reduce((a, b) => a + b, 0);
-    expect(sum).toBeCloseTo(1, 10);
-    expect(Math.abs(FLOW_WEIGHTS.rvol - FLOW_WEIGHTS.volRsi)).toBeLessThanOrEqual(0.05);
+describe("activity and direction scores", () => {
+  it("each set of weights sums to 1", () => {
+    for (const w of [ACTIVITY_WEIGHTS, DIRECTION_WEIGHTS]) {
+      expect(Object.values(w).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+    }
   });
   it("neutral inputs score 50, strong inputs score high", () => {
-    expect(flowScore(50, 50, 1, 100)).toBeCloseTo(50, 6);
-    expect(flowScore(100, 80, 2, 102)).toBeGreaterThan(85);
+    expect(activityScore(50, 50)).toBeCloseTo(50, 6);
+    expect(directionScore(1, 100)).toBeCloseTo(50, 6);
+    expect(activityScore(100, 80)).toBeGreaterThan(85);
+    expect(directionScore(2, 102)).toBeGreaterThan(85);
+  });
+  it("a heavy-volume selloff is high Activity but low Direction", () => {
+    expect(activityScore(98, 80)).toBeGreaterThan(80);
+    expect(directionScore(0.4, 97.5)).toBeLessThan(15);
+  });
+  it("returns NaN when an input is missing", () => {
+    expect(activityScore(NaN, 50)).toBeNaN();
+    expect(directionScore(1, NaN)).toBeNaN();
   });
 });
 

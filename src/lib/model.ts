@@ -1,5 +1,5 @@
 import {
-  flowScore, pctFrom, quadrant, rollingPercentile, rrg, rsi, rvol, sma, upDownVolRatio, type Quadrant,
+  activityScore, directionScore, pctFrom, quadrant, rollingPercentile, rrg, rsi, rvol, sma, upDownVolRatio, type Quadrant,
 } from "./indicators";
 import { BENCHMARK, SECTORS, THEMES, type Sector, type Theme } from "./sectors";
 
@@ -38,7 +38,8 @@ export type SectorSeries = {
   rsRatio: number[];
   rsMom: number[];
   quadrant: (Quadrant | null)[];
-  flow: number[]; // Participation Score (internal key kept as "flow")
+  activity: number[]; // Activity Score: RVOL percentile + Volume RSI, no direction
+  direction: number[]; // Direction Score: up/down volume + RS-Momentum
 };
 
 export type Model = {
@@ -92,7 +93,8 @@ export function buildModel(raw: RawData): Model {
       rsRatio: ratio,
       rsMom: momentum,
       quadrant: ratio.map((r, i) => (Number.isFinite(r) && Number.isFinite(momentum[i]) ? quadrant(r, momentum[i]) : null)),
-      flow: rv.map((_, i) => flowScore(rvPct[i], volRsi[i], ud[i], momentum[i])),
+      activity: rv.map((_, i) => activityScore(rvPct[i], volRsi[i])),
+      direction: rv.map((_, i) => directionScore(ud[i], momentum[i])),
     } satisfies SectorSeries;
   });
 
@@ -100,7 +102,7 @@ export function buildModel(raw: RawData): Model {
 }
 
 /** Heat calendar metrics. Each maps a value to a signed intensity in [-1, 1]. */
-export type MetricKey = "rvol" | "volRsi" | "flow" | "shareDev" | "pct20" | "priceRsi";
+export type MetricKey = "rvol" | "volRsi" | "activity" | "direction" | "shareDev" | "pct20" | "priceRsi";
 
 export const METRICS: Record<
   MetricKey,
@@ -120,9 +122,16 @@ export const METRICS: Record<
     intensity: (x) => Math.max(-1, Math.min(1, (x - 50) / 20)),
     fmt: (x) => x.toFixed(0),
   },
-  flow: {
-    label: "Participation Score",
-    blurb: "Composite of RVOL, volume RSI, up/down volume and relative momentum",
+  activity: {
+    label: "Activity",
+    blurb: "Activity Score: RVOL percentile and volume RSI, no direction",
+    lo: "20", hi: "80",
+    intensity: (x) => Math.max(-1, Math.min(1, (x - 50) / 30)),
+    fmt: (x) => x.toFixed(0),
+  },
+  direction: {
+    label: "Direction",
+    blurb: "Direction Score: up/down volume and relative momentum",
     lo: "20", hi: "80",
     intensity: (x) => Math.max(-1, Math.min(1, (x - 50) / 30)),
     fmt: (x) => x.toFixed(0),
@@ -167,7 +176,8 @@ export type ThemeSeries = {
   rsRatio: number[]; // vs the parent sector ETF, not SPY
   rsMom: number[];
   quadrant: (Quadrant | null)[];
-  flow: number[]; // Participation Score, momentum term measured vs the parent
+  activity: number[];
+  direction: number[]; // momentum term measured vs the parent
 };
 
 export function buildThemes(rawThemes: RawThemes | null, model: Model): ThemeSeries[] {
@@ -201,7 +211,8 @@ export function buildThemes(rawThemes: RawThemes | null, model: Model): ThemeSer
       udRatio: pad(ud),
       rsRatio, rsMom,
       quadrant: rsRatio.map((x, i) => (Number.isFinite(x) && Number.isFinite(rsMom[i]) ? quadrant(x, rsMom[i]) : null)),
-      flow: pad(rv.map((_, i) => flowScore(rvPct[i], volRsi[i], ud[i], momentum[i]))),
+      activity: pad(rv.map((_, i) => activityScore(rvPct[i], volRsi[i]))),
+      direction: pad(rv.map((_, i) => directionScore(ud[i], momentum[i]))),
     });
   }
   return out;

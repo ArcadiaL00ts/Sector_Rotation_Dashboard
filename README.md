@@ -40,13 +40,13 @@ vite.config.ts  dev server, including the POST /api/refresh endpoint
 | Panel | What it answers |
 |---|---|
 | Regime / Money flowing in and out / Quadrant shifts | A plain-language read of the selected session |
-| Pulse strip | Sectors ranked by Participation Score, with 1D change and relative volume |
-| Heat Map of Flows | Sector by session grid. Switch between RVOL, Volume RSI, Participation Score, Capital Share Shift, distance from the 20D MA and Price RSI. Click any column to rewind every panel to that day (arrow keys step through sessions) |
+| Pulse strip | Sectors ranked by Direction Score, with Activity, 1D change and relative volume |
+| Heat Map of Flows | Sector by session grid. Switch between RVOL, Volume RSI, Activity, Direction, Capital Share Shift, distance from the 20D MA and Price RSI. Click any column to rewind every panel to that day (arrow keys step through sessions) |
 | Rotation Matrix (Time lapse) | Relative Rotation Graph vs SPY with 5, 10 or 20 session trails. Press Play to animate the rotation |
 | Capital Movements | Each sector's share of total sector dollar volume, and the change vs its 60-day norm |
 | Sector Leaderboard | Every metric in one sortable table |
 | Options tab | Options read, Term Structure (sector by maturity: put/call, skew, OI change, ATM IV), Options Premium (implied vs realised volatility) and Maturity Migration |
-| Methodology tab | How every metric is calculated, how to read it, and why the Participation Score is weighted the way it is |
+| Methodology tab | How every metric is calculated, how to read it, and why the Activity and Direction scores are weighted the way they are |
 | Detail drawer | Click any sector: price with 20D and 50D MAs, volume vs its 20D average, price and volume RSI, quadrant history, its themes rotating against it, and its options term structure |
 
 ## Metric definitions
@@ -58,10 +58,11 @@ vite.config.ts  dev server, including the POST /api/refresh endpoint
 - **Up/Down Volume (20D)**: total volume on up-close days divided by volume on down-close days. Above 1 suggests accumulation.
 - **Capital Share Shift**: the sector's share of total dollar volume (raw close x volume) across the 11 sectors, compared with its own 60-day average.
 - **RS-Ratio / RS-Momentum**: an approximation of the JdK Relative Rotation Graph. The sector/SPY ratio is smoothed (10D EMA), compared with its slower trend (30D EMA), then z-scored over 52 sessions and centered on 100. RS-Momentum is the z-scored 5-session change of RS-Ratio. Quadrants: Leading (both above 100), Weakening, Lagging, Improving.
-- **Participation Score (0 to 100)**, formerly the Flow Score: 35% Volume RSI, 33% RVOL percentile (120 sessions), 17% Up/Down Volume, 15% RS-Momentum. Volume RSI is weighted highest because it tracks the trend in participation, which tends to build before price moves, while RVOL spikes usually land on the same day as the move. The full rationale is in the Methodology tab of the app. Weights live in `FLOW_WEIGHTS` in `src/lib/indicators.ts`.
+- **Activity Score (0 to 100)**: 50% Volume RSI, 50% RVOL percentile (120 sessions). How busy the sector is versus its own normal. It has no direction: a heavy selloff scores high.
+- **Direction Score (0 to 100)**: 55% Up/Down Volume, 45% RS-Momentum. Above 50 means volume leans to up days and relative strength is improving. Drives every ranking. These two replace the earlier single Participation Score, which blended all four inputs and let heavy-volume selloffs rank near the top. Weights live in `ACTIVITY_WEIGHTS` and `DIRECTION_WEIGHTS` in `src/lib/indicators.ts`; the rationale is in the Methodology tab.
 - **Themes**: one ETF per sub-sector theme; RS-Ratio and RS-Momentum are measured against the parent sector ETF, not SPY. The list lives in `THEMES` in `src/lib/sectors.ts`.
-- **Options**: IV solved from the bid/ask mid with Black-Scholes (an approximation for American ETF options), 25-delta skew, put/call volume and open interest, contract-matched open interest change, and 30-day IV minus 20-day realised volatility, grouped into maturity buckets. Options Sentiment appears after 20 snapshots and is never blended into the Participation Score. Buy or sell direction is not observable from free data.
-- **Regime**: average Participation Score of cyclical sectors (XLK, XLC, XLY, XLI, XLB, XLE, XLF) minus defensive sectors (XLRE, XLV, XLP, XLU), over 5 sessions.
+- **Options**: IV solved from the bid/ask mid with Black-Scholes (an approximation for American ETF options), 25-delta skew, put/call volume and open interest, contract-matched open interest change, and 30-day IV minus 20-day realised volatility, grouped into maturity buckets. Options Sentiment appears after 20 snapshots and is never blended into the Activity or Direction scores. Buy or sell direction is not observable from free data.
+- **Regime**: average Direction Score of cyclical sectors (XLK, XLC, XLY, XLI, XLB, XLE, XLF) minus defensive sectors (XLRE, XLV, XLP, XLU), over 5 sessions.
 
 ## Options data
 

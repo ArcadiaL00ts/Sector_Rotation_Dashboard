@@ -342,7 +342,7 @@ export function historyPercentile(data: OptionsData, ticker: string, date: strin
 }
 
 /**
- * Options Sentiment (0..100), never blended into the Participation Score.
+ * Options Sentiment (0..100), never blended into the Activity or Direction scores.
  * Low = downside protection is unusually in demand for this ticker (skew and put/call OI both high vs its own history).
  * NaN until MIN_HISTORY snapshots exist.
  */

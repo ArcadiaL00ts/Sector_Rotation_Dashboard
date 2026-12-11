@@ -46,7 +46,9 @@ function DrawerBody({ s, model, start, end, asOf, onClose, themes, themesLoaded,
     { label: "vs 20D MA", value: fmtPct(s.pct20[i]), tone: tone(s.pct20[i]) },
     { label: "Volume", value: fmtVol(s.volume[i]) },
     { label: "RVOL", value: fmtX(s.rvol[i]) },
-    { label: "Participation", value: Number.isFinite(s.flow[i]) ? s.flow[i].toFixed(0) : "n/a" },
+    { label: "Activity", value: Number.isFinite(s.activity[i]) ? s.activity[i].toFixed(0) : "n/a" },
+    { label: "Direction", value: Number.isFinite(s.direction[i]) ? s.direction[i].toFixed(0) : "n/a",
+      tone: tone(s.direction[i] - 50) },
   ];
 
   return (
@@ -66,7 +68,7 @@ function DrawerBody({ s, model, start, end, asOf, onClose, themes, themesLoaded,
             <Icon name="close" size={16} />
           </motion.button>
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7">
           {stats.map((st) => (
             <div key={st.label} className="rounded-lg bg-surface-2 px-2.5 py-2">
               <div className="truncate text-[10px] uppercase tracking-wider text-ink-3">{st.label}</div>

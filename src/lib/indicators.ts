@@ -139,14 +139,17 @@ export function rollingPercentile(xs: number[], n = 120): number[] {
 const clamp = (x: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 
 /**
- * Flow Score weights. Single source of truth: the score and the Methodology tab both read this.
- * Volume RSI leads (participation trend tends to build before price moves), RVOL sits close behind.
+ * Activity and Direction weights. Single source of truth: the scores and the Methodology tab both read these.
+ * Activity has no sign (a heavy selloff is high activity); Direction says which way the money leans.
  */
-export const FLOW_WEIGHTS = {
-  volRsi: 0.35,
-  rvol: 0.33,
-  upDown: 0.17,
-  rsMom: 0.15,
+export const ACTIVITY_WEIGHTS = {
+  volRsi: 0.5,
+  rvol: 0.5,
+} as const;
+
+export const DIRECTION_WEIGHTS = {
+  upDown: 0.55,
+  rsMom: 0.45,
 } as const;
 
 /** Maps the up/down volume ratio to 0..100 (1 = 50, 2 = 90, 0.5 = 10). */
@@ -154,9 +157,16 @@ export const udToScore = (ratio: number) => clamp(50 + Math.log2(ratio) * 40);
 /** Maps RS-Momentum to 0..100 (100 = 50, +2 SD = 100, -2 SD = 0). */
 export const momToScore = (rsMom: number) => clamp(50 + (rsMom - 100) * 25);
 
-/** Composite Flow Score 0..100. Higher = more capital pressing into the sector. */
-export function flowScore(rvolPct: number, volRsi: number, udRatio: number, rsMom: number): number {
-  if ([rvolPct, volRsi, udRatio, rsMom].some(Number.isNaN)) return NaN;
-  const w = FLOW_WEIGHTS;
-  return clamp(w.rvol * rvolPct + w.volRsi * volRsi + w.upDown * udToScore(udRatio) + w.rsMom * momToScore(rsMom));
+/** Activity Score 0..100: how unusual and how expanding trading is. Says nothing about buying vs selling. */
+export function activityScore(rvolPct: number, volRsi: number): number {
+  if ([rvolPct, volRsi].some(Number.isNaN)) return NaN;
+  const w = ACTIVITY_WEIGHTS;
+  return clamp(w.rvol * rvolPct + w.volRsi * volRsi);
+}
+
+/** Direction Score 0..100: above 50 = volume leans to up days and relative strength is improving. */
+export function directionScore(udRatio: number, rsMom: number): number {
+  if ([udRatio, rsMom].some(Number.isNaN)) return NaN;
+  const w = DIRECTION_WEIGHTS;
+  return clamp(w.upDown * udToScore(udRatio) + w.rsMom * momToScore(rsMom));
 }
