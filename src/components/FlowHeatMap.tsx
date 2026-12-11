@@ -177,7 +177,7 @@ export function FlowHeatMap({ model, start, end, asOf, setAsOf, metric, setMetri
               <TipRow label="Price RSI" value={hs.priceRsi[hi]?.toFixed(0)} />
               <TipRow label="vs 20D MA" value={fmtPct(hs.pct20[hi])} tone={tone(hs.pct20[hi])} />
               <TipRow label="Share shift" value={fmtPct(hs.shareDev[hi], 0)} tone={tone(hs.shareDev[hi])} />
-              <TipRow label="Flow score" value={hs.flow[hi]?.toFixed(0)} />
+              <TipRow label="Participation" value={hs.flow[hi]?.toFixed(0)} />
               <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
                 <span className="text-ink-2">Rotation</span>
                 <QuadrantPill q={hs.quadrant[hi]} />

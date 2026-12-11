@@ -1,6 +1,6 @@
 # Sector Rotation Monitor
 
-A local dashboard that tracks volume and momentum across the 11 GICS sectors to spot sector rotation. The 11 SPDR Select Sector ETFs stand in for the sector indexes, with SPY as the market benchmark.
+A local dashboard that tracks volume, momentum and options positioning across the 11 GICS sectors to spot sector rotation. The 11 SPDR Select Sector ETFs stand in for the sector indexes, with SPY as the market benchmark. A theme layer (semiconductors, regional banks, uranium and so on) shows which part of each sector is leading it.
 
 ## Quick start
 
@@ -13,13 +13,15 @@ npm install
 npm run dev     # then open http://localhost:5173
 ```
 
-On the first `npm run dev`, the app downloads about 2 years of daily bars for the 11 sector ETFs and SPY from Yahoo Finance into `public/data/ohlcv.json` (a few seconds). That file is not committed. After that, the **Refresh data** button in the header pulls the latest sessions. If the US session is still open, that day's partial bar is left out so relative volume is not understated.
+On the first `npm run dev`, the app downloads about 2 years of daily bars for the 11 sector ETFs, SPY and the theme ETFs from Yahoo Finance into `public/data/` (a few seconds). Those files are not committed. After that, the **Refresh data** button in the header pulls the latest sessions. If the US session is still open, that day's partial bar is left out so relative volume is not understated.
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the dashboard (fetches data first if none exists) |
-| `npm run fetch` | Re-download the market data by hand |
-| `npm test` | Run the indicator unit tests |
+| `npm run fetch` | Re-download the price data by hand |
+| `npm run fetch:options` | Save one options snapshot for today's session (run after 16:15 New York time) |
+| `npm run sync:options` | Rebuild `public/data/options.json` from the options data folder |
+| `npm test` | Run the indicator and options unit tests |
 | `npm run build` | Type-check and build a static bundle into `dist/` |
 
 The Refresh button needs the dev server, because the fetch runs in Node. A static `dist/` build shows whatever data file was present when it was built.
@@ -27,8 +29,8 @@ The Refresh button needs the dev server, because the fetch runs in Node. A stati
 ## Project layout
 
 ```
-scripts/        Yahoo Finance fetch (fetch-core.ts), used by npm run fetch, predev and the Refresh button
-src/lib/        indicators, data model, sector list and colors (pure functions, unit tested)
+scripts/        Yahoo Finance fetch (fetch-core.ts), options collector (fetch-options.ts) and aggregator (sync-options.ts)
+src/lib/        indicators, data model, options math, sector and theme lists (pure functions, unit tested)
 src/components/ panels, emblems and shared UI
 vite.config.ts  dev server, including the POST /api/refresh endpoint
 ```
@@ -38,13 +40,14 @@ vite.config.ts  dev server, including the POST /api/refresh endpoint
 | Panel | What it answers |
 |---|---|
 | Regime / Money flowing in and out / Quadrant shifts | A plain-language read of the selected session |
-| Pulse strip | Sectors ranked by Flow Score, with 1D change and relative volume |
-| Heat Map of Flows | Sector by session grid. Switch between RVOL, Volume RSI, Flow Score, Capital Share Shift, distance from the 20D MA and Price RSI. Click any column to rewind every panel to that day (arrow keys step through sessions) |
+| Pulse strip | Sectors ranked by Participation Score, with 1D change and relative volume |
+| Heat Map of Flows | Sector by session grid. Switch between RVOL, Volume RSI, Participation Score, Capital Share Shift, distance from the 20D MA and Price RSI. Click any column to rewind every panel to that day (arrow keys step through sessions) |
 | Rotation Matrix (Time lapse) | Relative Rotation Graph vs SPY with 5, 10 or 20 session trails. Press Play to animate the rotation |
 | Capital Movements | Each sector's share of total sector dollar volume, and the change vs its 60-day norm |
 | Sector Leaderboard | Every metric in one sortable table |
-| Methodology tab | How every metric is calculated, how to read it, and why the Flow Score is weighted the way it is |
-| Detail drawer | Click any sector: price with 20D and 50D MAs, volume vs its 20D average, price and volume RSI, quadrant history |
+| Options tab | Options read, Term Structure (sector by maturity: put/call, skew, OI change, ATM IV), Options Premium (implied vs realised volatility) and Maturity Migration |
+| Methodology tab | How every metric is calculated, how to read it, and why the Participation Score is weighted the way it is |
+| Detail drawer | Click any sector: price with 20D and 50D MAs, volume vs its 20D average, price and volume RSI, quadrant history, its themes rotating against it, and its options term structure |
 
 ## Metric definitions
 
@@ -53,10 +56,21 @@ vite.config.ts  dev server, including the POST /api/refresh endpoint
 - **Price RSI (14)**: standard Wilder RSI on the close.
 - **vs 20D MA**: percentage distance of the close from its 20-day simple moving average.
 - **Up/Down Volume (20D)**: total volume on up-close days divided by volume on down-close days. Above 1 suggests accumulation.
-- **Capital Share Shift**: the sector's share of total dollar volume (close x volume) across the 11 sectors, compared with its own 60-day average.
+- **Capital Share Shift**: the sector's share of total dollar volume (raw close x volume) across the 11 sectors, compared with its own 60-day average.
 - **RS-Ratio / RS-Momentum**: an approximation of the JdK Relative Rotation Graph. The sector/SPY ratio is smoothed (10D EMA), compared with its slower trend (30D EMA), then z-scored over 52 sessions and centered on 100. RS-Momentum is the z-scored 5-session change of RS-Ratio. Quadrants: Leading (both above 100), Weakening, Lagging, Improving.
-- **Flow Score (0 to 100)**: 35% Volume RSI, 33% RVOL percentile (120 sessions), 17% Up/Down Volume, 15% RS-Momentum. Volume RSI is weighted highest because it tracks the trend in participation, which tends to build before price moves, while RVOL spikes usually land on the same day as the move. The full rationale is in the Methodology tab of the app. Weights live in `FLOW_WEIGHTS` in `src/lib/indicators.ts`.
-- **Regime**: average Flow Score of cyclical sectors (XLK, XLC, XLY, XLI, XLB, XLE, XLF) minus defensive sectors (XLRE, XLV, XLP, XLU), over 5 sessions.
+- **Participation Score (0 to 100)**, formerly the Flow Score: 35% Volume RSI, 33% RVOL percentile (120 sessions), 17% Up/Down Volume, 15% RS-Momentum. Volume RSI is weighted highest because it tracks the trend in participation, which tends to build before price moves, while RVOL spikes usually land on the same day as the move. The full rationale is in the Methodology tab of the app. Weights live in `FLOW_WEIGHTS` in `src/lib/indicators.ts`.
+- **Themes**: one ETF per sub-sector theme; RS-Ratio and RS-Momentum are measured against the parent sector ETF, not SPY. The list lives in `THEMES` in `src/lib/sectors.ts`.
+- **Options**: IV solved from the bid/ask mid with Black-Scholes (an approximation for American ETF options), 25-delta skew, put/call volume and open interest, contract-matched open interest change, and 30-day IV minus 20-day realised volatility, grouped into maturity buckets. Options Sentiment appears after 20 snapshots and is never blended into the Participation Score. Buy or sell direction is not observable from free data.
+- **Regime**: average Participation Score of cyclical sectors (XLK, XLC, XLY, XLI, XLB, XLE, XLF) minus defensive sectors (XLRE, XLV, XLP, XLU), over 5 sessions.
+
+## Options data
+
+Option chains have no free history, so the dashboard builds its own: one snapshot per session. Raw snapshots never go into this repository; they live in a separate folder, by default `../Sector_Rotation_Data` next to this repo (override with the `OPTIONS_DATA_DIR` environment variable).
+
+- **Automatic:** keep that folder as a clone of a private GitHub repository whose scheduled Actions workflow runs `scripts/fetch-options.ts` after each close and commits the snapshot. `npm run dev` and the Refresh button pull it and rebuild `public/data/options.json`.
+- **By hand:** run `npm run fetch:options` after 16:15 New York time on a trading day, then `npm run sync:options` (or press Refresh data).
+
+Without that folder the Options tab explains how to set it up, and everything else works as before.
 
 ## Notes
 

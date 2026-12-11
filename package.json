@@ -14,6 +14,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "fetch": "tsx scripts/fetch-data.ts",
+    "fetch:options": "tsx scripts/fetch-options.ts",
+    "sync:options": "tsx scripts/sync-options.ts",
     "test": "vitest run"
   },
   "dependencies": {

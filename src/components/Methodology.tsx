@@ -3,18 +3,22 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DIVERGING_STOPS } from "../lib/color";
 import { FLOW_WEIGHTS } from "../lib/indicators";
 import { spring } from "../lib/motion";
-import { SECTORS } from "../lib/sectors";
+import { BUCKETS, GATE, MIN_HISTORY, MIN_MIGRATION } from "../lib/options";
+import { OPTION_THEMES, SECTORS, THEMES } from "../lib/sectors";
 import { Icon, QUAD_COLORS, type IconName } from "./ui";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
 const SECTIONS = [
   { id: "overview", label: "Overview" },
+  { id: "sectors", label: "Sectors and proxies" },
   { id: "volume", label: "Volume metrics" },
   { id: "price", label: "Price metrics" },
   { id: "rotation", label: "Rotation Matrix" },
-  { id: "flow", label: "Flow Score" },
+  { id: "flow", label: "Participation Score" },
   { id: "regime", label: "Regime" },
+  { id: "themes", label: "Themes" },
+  { id: "options", label: "Options" },
   { id: "caveats", label: "Caveats" },
 ] as const;
 
@@ -222,16 +226,45 @@ export function Methodology() {
         <Section id="overview" kicker="Methodology" title="How every number on this dashboard is calculated">
           <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
             <p>
-              Each of the 11 GICS sectors is represented by its SPDR Select Sector ETF ({SECTORS.map((s) => s.ticker).join(", ")}), with SPY as the
-              market benchmark. Daily open, high, low, close and volume come from Yahoo Finance, roughly two years of history. A session that has
-              not closed yet is left out so partial volume does not distort the readings.
+              Each of the 11 GICS sectors is represented by its SPDR Select Sector ETF (the table below), with SPY as the market benchmark.
+              Daily open, high, low, close and volume come from Yahoo Finance, roughly two years of history. A session that has not closed yet
+              is left out so partial volume does not distort the readings. Panels show sector names; dense charts (the Rotation Matrix dots)
+              use the ETF ticker to stay readable.
             </p>
             <p>
               The metrics fall into three groups. <span className="text-ink">Volume metrics</span> show where attention and money are going.{" "}
               <span className="text-ink">Price metrics</span> show whether that money is pushing prices. The <span className="text-ink">Rotation Matrix</span>{" "}
-              shows which sectors are beating the market and whether that is speeding up or fading. The <span className="text-ink">Flow Score</span>{" "}
-              combines them into one ranking.
+              shows which sectors are beating the market and whether that is speeding up or fading. The <span className="text-ink">Participation Score</span>{" "}
+              combines them into one ranking. Below the sectors, a <span className="text-ink">theme layer</span> shows which part of a sector is
+              leading it, and the <span className="text-ink">Options tab</span> shows what kind of exposure is being built and over what horizon.
             </p>
+          </div>
+        </Section>
+
+        <Section id="sectors" kicker="Universe" title="Sectors and their ETF proxies">
+          <div className="max-w-3xl overflow-x-auto rounded-2xl border border-line bg-surface/85">
+            <table className="w-full min-w-[440px] text-[13px]">
+              <thead>
+                <tr className="text-left text-[11px] uppercase tracking-wider text-ink-3">
+                  <th className="px-4 py-2 font-medium">Sector</th>
+                  <th className="px-4 py-2 font-medium">ETF</th>
+                  <th className="px-4 py-2 font-medium">Style</th>
+                  <th className="px-4 py-2 font-medium">Themes tracked</th>
+                </tr>
+              </thead>
+              <tbody className="text-ink-2">
+                {SECTORS.map((s) => (
+                  <tr key={s.ticker} className="border-t border-line transition-colors hover:bg-surface-2">
+                    <td className="px-4 py-2">
+                      <span className="flex items-center gap-2 font-medium text-ink"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}</span>
+                    </td>
+                    <td className="tabular px-4 py-2">{s.ticker}</td>
+                    <td className="px-4 py-2">{s.style}</td>
+                    <td className="px-4 py-2 text-[12px]">{THEMES.filter((t) => t.parent === s.ticker).map((t) => t.ticker).join(", ") || "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Section>
 
@@ -275,7 +308,7 @@ export function Methodology() {
             <MetricCard icon="pie" title="Capital Share Shift" tint="#2a9fc9"
               what="Each sector's slice of the total dollar volume traded across all 11 sector ETFs, compared with its own 60-day norm. The most direct view of where money is concentrating."
               formula={<>
-                dollar volume = close × volume<br />
+                dollar volume = raw close × volume<br />
                 share = sector dollar volume ÷ Σ all 11 sectors<br />
                 shift = share<sub>today</sub> ÷ average(share, 60 sessions) - 1
               </>}
@@ -284,7 +317,7 @@ export function Methodology() {
                 <>Example: XLP normally takes 3% of sector dollar volume and today takes 4%. Shift = +33%.</>,
                 <>The stacked chart uses a 5-session average of share to smooth out daily noise.</>,
               ]}
-              watch="Shares always add to 100%, so a sector can gain share on a quiet day just because every other sector got quieter."
+              watch="Shares always add to 100%, so a sector can gain share on a quiet day just because every other sector got quieter. Dollar volume uses the raw close, not the dividend-adjusted one, so older sessions are not shrunk by later dividends (data fetched before this change falls back to the adjusted close)."
             />
           </div>
         </Section>
@@ -348,17 +381,18 @@ export function Methodology() {
           </div>
         </Section>
 
-        <Section id="flow" kicker="Composite" title="Flow Score (0 to 100)">
+        <Section id="flow" kicker="Composite" title="Participation Score (0 to 100)">
           <div className="max-w-3xl text-[14px] leading-relaxed text-ink-2">
             <p>
-              One number that answers: <span className="text-ink">is money pressing into this sector, and is it winning?</span> Each input is first
-              converted to a 0 to 100 scale, then combined with fixed weights.
+              One number that answers: <span className="text-ink">how much activity is pressing into this sector, and is it winning?</span> Each
+              input is first converted to a 0 to 100 scale, then combined with fixed weights. It was called the Flow Score in earlier versions;
+              the math is unchanged. It was renamed because most of its weight is volume, which measures participation, not the direction of money.
             </p>
           </div>
           <div className="mt-5 rounded-2xl border border-line bg-surface/85 p-5">
             <WeightBar />
             <Formula>
-              Flow = {pct(W.volRsi)} × Volume RSI + {pct(W.rvol)} × RVOL percentile + {pct(W.upDown)} × UpDownScore + {pct(W.rsMom)} × MomentumScore
+              Participation = {pct(W.volRsi)} × Volume RSI + {pct(W.rvol)} × RVOL percentile + {pct(W.upDown)} × UpDownScore + {pct(W.rsMom)} × MomentumScore
             </Formula>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-[13px]">
@@ -423,14 +457,109 @@ export function Methodology() {
         <Section id="regime" kicker="Summary" title="Regime gauge">
           <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
             <p>
-              Average Flow Score of the cyclical sectors ({cyc}) minus the average of the defensive sectors ({def}), each averaged over the last 5
+              Average Participation Score of the cyclical sectors ({cyc}) minus the average of the defensive sectors ({def}), each averaged over the last 5
               sessions to reduce noise. A gap of +5 or more reads as a risk-on tilt, -5 or less as a defensive tilt, and anything in between as
               balanced.
             </p>
             <p>
-              "Money flowing in" and "Money flowing out" list the three highest and lowest Flow Scores for the selected session. Quadrant shifts
+              "Money flowing in" and "Money flowing out" list the three highest and lowest Participation Scores for the selected session. Quadrant shifts
               list every sector whose Rotation Matrix quadrant differs from 5 sessions earlier.
             </p>
+          </div>
+        </Section>
+
+        <Section id="themes" kicker="Inside each sector" title="Thematic sub-sectors">
+          <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
+            <p>
+              Each sector's detail drawer has an "Inside" section: one liquid ETF per theme, grouped under its parent sector ({THEMES.length} themes in
+              all; Communication Services, Real Estate and Consumer Staples have no clean, liquid sub-theme). It answers{" "}
+              <span className="text-ink">which part of Technology is leading Technology</span>, not which part is beating the market.
+            </p>
+            <p>
+              The math is the same as for sectors, with one change: RS-Ratio and RS-Momentum are measured against the{" "}
+              <span className="text-ink">parent sector ETF</span> instead of SPY, so the mini rotation chart and the Participation Score's
+              momentum term are relative to the parent. RVOL, Volume RSI and Up/Down Volume are the theme's own.
+            </p>
+            <p>
+              Themes are fetched into their own file and lined up on the sector dates, so a theme that launched later never shortens the sector
+              history: its early sessions are simply blank. A theme with a missing session inside its history is left out rather than filled in.
+            </p>
+          </div>
+        </Section>
+
+        <Section id="options" kicker="Options tab" title="Options positioning">
+          <div className="max-w-3xl space-y-3 text-[14px] leading-relaxed text-ink-2">
+            <p>
+              Volume shows <span className="text-ink">where</span> activity is rotating. Options add{" "}
+              <span className="text-ink">what kind of exposure</span> is being built (protection or upside) and{" "}
+              <span className="text-ink">over what horizon</span>. Free option data has no history, so the dashboard keeps its own: a collector
+              saves every expiry up to 400 days, strikes within 40% of spot, for the 11 sector ETFs, SPY and the {OPTION_THEMES.length} themes
+              with liquid options, once per session after the close.
+            </p>
+          </div>
+          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+            <MetricCard icon="compass" title="Implied volatility (ATM IV)" tint="#7c8cff"
+              what="The volatility the option market prices in, solved from each contract's bid/ask mid. At the money is the average of the out-of-the-money call and put struck closest to the forward price."
+              formula={<>
+                price = bid/ask mid (quote rejected if the bid is 0 or the spread is over 50% of the mid)<br />
+                IV = σ such that Black-Scholes(σ, spot, strike, days ÷ 365, r = 13-week T-bill) = price<br />
+                30D ATM IV = interpolated between the expiries either side of 30 days in variance × time
+              </>}
+              read={[
+                <>Expiries are grouped into maturity buckets: {BUCKETS.map((b) => b.label).join(", ")}.</>,
+                <>Only out-of-the-money options set the smile; an in-the-money contract shares the IV of its strike. Isolated spikes are dropped.</>,
+                <>An expiry whose newest trade is more than 3 days old is treated as frozen data: it still counts toward open interest, but not toward IV, skew or OI change.</>,
+              ]}
+              watch="Black-Scholes assumes European exercise and no dividends. ETF options are American and pay dividends, so IV here is an approximation, usually close for at-the-money and short-dated contracts. Quotes are often pulled after the close; a contract that traded that session then falls back to its last trade price."
+            />
+            <MetricCard icon="arrowDown" title="Downside skew (25-delta risk reversal)" tint="#f0605a"
+              what="How much more the market pays for downside protection than for upside calls at the same distance from the money."
+              formula={<>skew = IV(put with delta nearest -0.25) - IV(call with delta nearest +0.25), in vol points</>}
+              read={[
+                <>Positive is normal for equity ETFs: puts usually cost more. A sector whose skew rises above its peers is being hedged harder.</>,
+                <>The Term Structure map colors each cell against the median sector in that maturity, so it is meaningful from the first snapshot.</>,
+              ]}
+            />
+            <MetricCard icon="pie" title="Put/call ratios" tint="#e9b949"
+              what="Puts per call, by volume traded in the session and by open interest (contracts still open)."
+              formula={<>
+                put/call volume = Σ put volume ÷ Σ call volume (contracts that traded in the session only)<br />
+                put/call OI = Σ put open interest ÷ Σ call open interest
+              </>}
+              read={[
+                <>Sector ETFs carry structurally high put/call because they are used as hedges, so compare a sector with its peers or its own history.</>,
+                <>Yahoo reports each contract's volume from the last session it traded; older volume is not counted.</>,
+              ]}
+            />
+            <MetricCard icon="history" title="Net open interest change" tint="#1fbf8f"
+              what="Whether positions are being added or reduced in each maturity, since the previous snapshot."
+              formula={<>Δ OI = Σ (OI<sub>today</sub> - OI<sub>previous</sub>) over contracts present in both snapshots and not yet expired, ÷ their previous OI</>}
+              read={[
+                <>Matching by contract means expiring options rolling off are never read as positions being closed.</>,
+                <>Open interest is published once a day, so a snapshot's OI reflects the prior session.</>,
+              ]}
+              watch="Rising OI means more contracts are open, not who opened them. Whether a trade was a buy or a sell, and whether it opened or closed a position, is not observable from free data, so any read of rolling or fresh positioning is an estimate."
+            />
+            <MetricCard icon="spark" title="Options Premium (IV minus realised)" tint="#e9b949"
+              what="30-day implied volatility minus the sector's 20-day realised volatility. Shows whether options price bigger or smaller moves than the sector just delivered."
+              formula={<>realised = stdev(daily log returns, 20 sessions) × √252<br />premium = 30D ATM IV - realised, in vol points</>}
+              read={[
+                <>Positive is common (option sellers want to be paid). An unusually large gap can mean an event is priced in or protection is in demand.</>,
+              ]}
+            />
+            <MetricCard icon="pulse" title="Options Sentiment (0 to 100)" tint="#5b9dff"
+              what="Where today's skew and put/call open interest sit within the sector's own snapshot history. Kept separate: it is never blended into the Participation Score until it has been tested."
+              formula={<>Sentiment = 100 - average(percentile of 30D skew, percentile of put/call OI)</>}
+              read={[
+                <>Low: protection is in unusually high demand for this sector. High: unusually little.</>,
+                <>Shown only after {MIN_HISTORY} snapshots; until then the dashboard says how many it has. Maturity Migration needs {MIN_MIGRATION}.</>,
+              ]}
+            />
+          </div>
+          <div className="mt-4 max-w-3xl rounded-xl border border-line bg-surface/85 px-4 py-3 text-[13px] leading-relaxed text-ink-2">
+            <span className="font-semibold text-ink">Liquidity gate: </span>a maturity bucket shows "thin" instead of numbers when its open
+            interest is below {GATE.minOi.toLocaleString()} contracts or fewer than {GATE.minQuoted} contracts have a usable price. A missing
+            snapshot is shown as missing, never as zero.
           </div>
         </Section>
 
@@ -439,6 +568,8 @@ export function Methodology() {
             {[
               "ETF volume is a proxy. It includes creation and redemption activity and hedging flows, not only investors buying the sector.",
               "This version has no true breadth (the share of stocks in each sector above their 20-day average). That would need daily data for every holding.",
+              "Option data starts on the day collection began. There is no free history before that, and days the collector missed stay blank.",
+              "Options show what positions exist, not who holds them or which side they are on. ETF options are also used heavily to hedge single stocks, so sector put/call is high by construction.",
               "Yahoo Finance is an unofficial source and can change or fail without notice.",
               "For information and learning only. Not investment advice.",
             ].map((t) => (

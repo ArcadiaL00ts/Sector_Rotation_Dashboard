@@ -14,22 +14,25 @@ import { fmtDate } from "./lib/format";
 import { TIMEFRAMES, type MetricKey, type Timeframe } from "./lib/model";
 import { spring } from "./lib/motion";
 import { Methodology } from "./components/Methodology";
+import { OptionsView } from "./components/OptionsView";
 
-type View = "dashboard" | "methodology";
+type View = "dashboard" | "options" | "methodology";
+const VIEWS: View[] = ["dashboard", "options", "methodology"];
+const viewFromHash = (): View => (VIEWS.find((v) => v !== "dashboard" && location.hash === `#${v}`) ?? "dashboard");
 
 export default function App() {
-  const { model, error, refreshing, refresh } = useMarketData();
+  const { model, themes, themesLoaded, options, error, refreshing, refresh } = useMarketData();
   const [tf, setTf] = useState<Timeframe>("6M");
   const [metric, setMetric] = useState<MetricKey>("rvol");
   const [asOfRaw, setAsOf] = useState<number | null>(null);
   const [hoverTicker, setHoverTicker] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [brandHover, setBrandHover] = useState(false);
-  const [view, setView] = useState<View>(() => (location.hash === "#methodology" ? "methodology" : "dashboard"));
+  const [view, setView] = useState<View>(viewFromHash);
 
   const changeView = (v: View) => {
     setView(v);
-    history.replaceState(null, "", v === "methodology" ? "#methodology" : " ");
+    history.replaceState(null, "", v === "dashboard" ? " " : `#${v}`);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -42,7 +45,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setDrawer(null);
-      if (!model || drawer || view !== "dashboard" || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (!model || drawer || view === "methodology" || tag === "INPUT" || tag === "SELECT") return;
       if (e.key === "ArrowLeft") setAsOf(Math.max(start, asOf - 1));
       if (e.key === "ArrowRight") setAsOf(Math.min(last, asOf + 1));
     };
@@ -67,16 +71,16 @@ export default function App() {
                 </motion.div>
                 <div>
                   <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">Sector Rotation Monitor</h1>
-                  <p className="text-sm text-ink-2">Volume and momentum across the 11 GICS sectors, via SPDR sector ETFs</p>
+                  <p className="text-sm text-ink-2">Volume, momentum and options positioning across the 11 GICS sectors, via SPDR sector ETFs</p>
                 </div>
               </div>
             </motion.div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               <Segmented<View> value={view} onChange={changeView}
-                options={[{ value: "dashboard", label: "Dashboard" }, { value: "methodology", label: "Methodology" }]} />
+                options={[{ value: "dashboard", label: "Dashboard" }, { value: "options", label: "Options" }, { value: "methodology", label: "Methodology" }]} />
               <AnimatePresence mode="popLayout">
-                {model && view === "dashboard" && (
+                {model && view !== "methodology" && (
                   <motion.div layout key={isLatest ? "latest" : "past"}
                     initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}
                     transition={spring.snappy}
@@ -126,6 +130,11 @@ export default function App() {
             <motion.div key="methodology" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={spring.soft}>
               <Methodology />
             </motion.div>
+          ) : view === "options" ? (
+            <motion.div key="options" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={spring.soft}>
+              {!model && !error && <Skeleton />}
+              {model && <OptionsView model={model} options={options} asOf={asOf} setAsOf={setAsOf} />}
+            </motion.div>
           ) : (
           <motion.div key="dashboard" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={spring.soft}>
           {!model && !error && <Skeleton />}
@@ -141,7 +150,7 @@ export default function App() {
               </div>
               <SectorTable index={4} model={model} start={start} asOf={asOf} />
               <footer className="pt-2 text-center text-[11px] text-ink-3">
-                Data from Yahoo Finance, fetched {new Date(model.fetchedAt).toLocaleString()}. Arrow keys step through sessions.{" "}
+                Data from Yahoo Finance, fetched {new Date(model.fetchedAt).toLocaleString()}. Arrow keys step through sessions. Click a sector for its themes and options.{" "}
                 <button onClick={() => changeView("methodology")} className="cursor-pointer text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink">
                   How each metric is calculated
                 </button>
@@ -154,7 +163,10 @@ export default function App() {
           </AnimatePresence>
         </div>
 
-        {model && <SectorDrawer model={model} ticker={drawer} start={start} end={asOf} asOf={asOf} onClose={() => setDrawer(null)} />}
+        {model && (
+          <SectorDrawer model={model} ticker={drawer} start={start} end={asOf} asOf={asOf} onClose={() => setDrawer(null)}
+            themes={themes} themesLoaded={themesLoaded} options={options.data} />
+        )}
       </DashContext.Provider>
     </MotionConfig>
   );

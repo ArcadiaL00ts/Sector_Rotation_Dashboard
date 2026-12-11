@@ -3,13 +3,17 @@ import { scaleBand, scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import { useState } from "react";
 import { fmtDate, fmtPct, fmtVol, fmtX } from "../lib/format";
-import type { Model, SectorSeries } from "../lib/model";
+import type { Model, SectorSeries, ThemeSeries } from "../lib/model";
+import type { OptionsData } from "../lib/options";
+import { DrawerOptions } from "./DrawerOptions";
+import { ThemeSection } from "./ThemeSection";
 import { spring } from "../lib/motion";
 import { Icon, QuadrantPill, tone, useWidth } from "./ui";
 
-type Props = { model: Model; ticker: string | null; start: number; end: number; asOf: number; onClose: () => void };
+type Extra = { themes: ThemeSeries[]; themesLoaded: boolean; options: OptionsData | null };
+type Props = Extra & { model: Model; ticker: string | null; start: number; end: number; asOf: number; onClose: () => void };
 
-export function SectorDrawer({ model, ticker, start, end, asOf, onClose }: Props) {
+export function SectorDrawer({ model, ticker, start, end, asOf, onClose, ...extra }: Props) {
   const s = model.sectors.find((x) => x.sector.ticker === ticker) ?? null;
   return (
     <AnimatePresence>
@@ -20,7 +24,7 @@ export function SectorDrawer({ model, ticker, start, end, asOf, onClose }: Props
           <motion.aside key="drawer"
             initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={spring.soft}
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[680px] flex-col overflow-y-auto border-l border-line-2 bg-[#0d0f14] shadow-2xl">
-            <DrawerBody s={s} model={model} start={Math.min(start, end - 62)} end={end} asOf={asOf} onClose={onClose} />
+            <DrawerBody s={s} model={model} start={Math.min(start, end - 62)} end={end} asOf={asOf} onClose={onClose} {...extra} />
           </motion.aside>
         </>
       )}
@@ -28,7 +32,7 @@ export function SectorDrawer({ model, ticker, start, end, asOf, onClose }: Props
   );
 }
 
-function DrawerBody({ s, model, start, end, asOf, onClose }: { s: SectorSeries; model: Model; start: number; end: number; asOf: number; onClose: () => void }) {
+function DrawerBody({ s, model, start, end, asOf, onClose, themes, themesLoaded, options }: Extra & { s: SectorSeries; model: Model; start: number; end: number; asOf: number; onClose: () => void }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hi, setHi] = useState<number | null>(null);
   const i = hi ?? asOf;
@@ -42,7 +46,7 @@ function DrawerBody({ s, model, start, end, asOf, onClose }: { s: SectorSeries; 
     { label: "vs 20D MA", value: fmtPct(s.pct20[i]), tone: tone(s.pct20[i]) },
     { label: "Volume", value: fmtVol(s.volume[i]) },
     { label: "RVOL", value: fmtX(s.rvol[i]) },
-    { label: "Flow", value: Number.isFinite(s.flow[i]) ? s.flow[i].toFixed(0) : "n/a" },
+    { label: "Participation", value: Number.isFinite(s.flow[i]) ? s.flow[i].toFixed(0) : "n/a" },
   ];
 
   return (
@@ -52,10 +56,10 @@ function DrawerBody({ s, model, start, end, asOf, onClose }: { s: SectorSeries; 
           <div>
             <div className="flex items-center gap-2.5">
               <span className="h-3 w-3 rounded-full" style={{ background: c, boxShadow: `0 0 12px ${c}` }} />
-              <h3 className="text-xl font-semibold tracking-tight text-ink">{s.sector.ticker}</h3>
+              <h3 className="text-xl font-semibold tracking-tight text-ink">{s.sector.name}</h3>
               <QuadrantPill q={s.quadrant[i]} />
             </div>
-            <p className="mt-0.5 text-sm text-ink-2">{s.sector.name} · {fmtDate(model.dates[i], { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
+            <p className="mt-0.5 text-sm text-ink-2">Proxy: {s.sector.ticker} · {fmtDate(model.dates[i], { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
           </div>
           <motion.button whileHover={{ rotate: 90, scale: 1.1 }} whileTap={{ scale: 0.9 }} transition={spring.snappy}
             onClick={onClose} className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl border border-line-2 text-ink-2 hover:text-ink" aria-label="Close">
@@ -65,7 +69,7 @@ function DrawerBody({ s, model, start, end, asOf, onClose }: { s: SectorSeries; 
         <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
           {stats.map((st) => (
             <div key={st.label} className="rounded-lg bg-surface-2 px-2.5 py-2">
-              <div className="text-[10px] uppercase tracking-wider text-ink-3">{st.label}</div>
+              <div className="truncate text-[10px] uppercase tracking-wider text-ink-3">{st.label}</div>
               <div className={`tabular text-sm font-semibold ${st.tone === "pos" ? "text-pos" : st.tone === "neg" ? "text-neg" : "text-ink"}`}>{st.value}</div>
             </div>
           ))}
@@ -105,6 +109,12 @@ function DrawerBody({ s, model, start, end, asOf, onClose }: { s: SectorSeries; 
               <div className="mt-2 flex flex-wrap gap-2">
                 {(["Leading", "Weakening", "Lagging", "Improving"] as const).map((q) => <QuadrantPill key={q} q={q} />)}
               </div>
+            </Pane>
+            <Pane title={`Inside ${s.sector.name}: themes vs ${s.sector.ticker}`}>
+              <ThemeSection parent={s} themes={themes} loaded={themesLoaded} i={i} width={width} />
+            </Pane>
+            <Pane title={`Options on ${s.sector.ticker}`}>
+              <DrawerOptions s={s} data={options} date={model.dates[i]} i={i} width={width} />
             </Pane>
           </>
         )}

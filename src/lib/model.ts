@@ -1,12 +1,21 @@
 import {
   flowScore, pctFrom, quadrant, rollingPercentile, rrg, rsi, rvol, sma, upDownVolRatio, type Quadrant,
 } from "./indicators";
-import { BENCHMARK, SECTORS, type Sector } from "./sectors";
+import { BENCHMARK, SECTORS, THEMES, type Sector, type Theme } from "./sectors";
 
 export type RawData = {
   fetchedAt: string;
   dates: string[];
-  series: Record<string, { o: number[]; h: number[]; l: number[]; c: number[]; v: number[] }>;
+  // c = dividend-adjusted close, rc = raw close (absent in files fetched before it was added)
+  series: Record<string, { o: number[]; h: number[]; l: number[]; c: number[]; rc?: number[]; v: number[] }>;
+};
+
+/** themes.json: per-theme series aligned to the core dates; null before a theme's first bar. */
+export type RawThemes = {
+  fetchedAt: string;
+  dates: string[];
+  series: Record<string, { c: (number | null)[]; rc: (number | null)[]; v: (number | null)[] }>;
+  excluded: { ticker: string; reason: string }[];
 };
 
 export type SectorSeries = {
@@ -21,6 +30,7 @@ export type SectorSeries = {
   volRsi: number[];
   priceRsi: number[];
   pct20: number[];
+  rv20: number[]; // 20-day realised volatility, annualised percent (compared with option IV)
   share: number[]; // % of total sector dollar volume
   share5: number[]; // 5-session average of share, for the smoothed area chart
   shareDev: number[]; // % deviation of share vs its 60D average
@@ -28,7 +38,7 @@ export type SectorSeries = {
   rsRatio: number[];
   rsMom: number[];
   quadrant: (Quadrant | null)[];
-  flow: number[];
+  flow: number[]; // Participation Score (internal key kept as "flow")
 };
 
 export type Model = {
@@ -45,8 +55,10 @@ export function buildModel(raw: RawData): Model {
   const bench = raw.series[BENCHMARK].c;
 
   const dollar = SECTORS.map(({ ticker }) => {
+    // dollar volume uses the raw close: the adjusted close shrinks older prices by later dividends
     const s = raw.series[ticker];
-    return s.c.map((c, i) => c * s.v[i]);
+    const px = s.rc ?? s.c;
+    return px.map((c, i) => c * s.v[i]);
   });
   const totals = Array.from({ length: n }, (_, i) => dollar.reduce((a, d) => a + d[i], 0));
 
@@ -72,6 +84,7 @@ export function buildModel(raw: RawData): Model {
       volRsi,
       priceRsi: rsi(c, 14),
       pct20: pctFrom(c, ma20),
+      rv20: realisedVol(c, 20),
       share,
       share5: sma(share, 5),
       shareDev: share.map((s, i) => (Number.isNaN(shareAvg[i]) ? NaN : (s / shareAvg[i] - 1) * 100)),
@@ -108,7 +121,7 @@ export const METRICS: Record<
     fmt: (x) => x.toFixed(0),
   },
   flow: {
-    label: "Flow Score",
+    label: "Participation Score",
     blurb: "Composite of RVOL, volume RSI, up/down volume and relative momentum",
     lo: "20", hi: "80",
     intensity: (x) => Math.max(-1, Math.min(1, (x - 50) / 30)),
@@ -139,3 +152,72 @@ export const METRICS: Record<
 
 export const TIMEFRAMES = { "1M": 21, "3M": 63, "6M": 126, "1Y": 252 } as const;
 export type Timeframe = keyof typeof TIMEFRAMES;
+
+/* ---------- thematic sub-sectors ---------- */
+
+export type ThemeSeries = {
+  theme: Theme;
+  parent: SectorSeries;
+  first: number; // first session with data; everything before it is NaN
+  close: number[];
+  chg1d: number[];
+  rvol: number[];
+  volRsi: number[];
+  udRatio: number[];
+  rsRatio: number[]; // vs the parent sector ETF, not SPY
+  rsMom: number[];
+  quadrant: (Quadrant | null)[];
+  flow: number[]; // Participation Score, momentum term measured vs the parent
+};
+
+export function buildThemes(rawThemes: RawThemes | null, model: Model): ThemeSeries[] {
+  if (!rawThemes) return [];
+  // a themes file from a different fetch (other core dates) is ignored rather than misaligned
+  const n = model.dates.length;
+  if (rawThemes.dates.length !== n || rawThemes.dates[n - 1] !== model.dates[n - 1]) return [];
+  const out: ThemeSeries[] = [];
+  for (const theme of THEMES) {
+    const r = rawThemes.series[theme.ticker];
+    const parent = model.sectors.find((s) => s.sector.ticker === theme.parent);
+    if (!r || !parent) continue;
+    const first = r.c.findIndex((x) => x != null);
+    if (first < 0) continue;
+    // indicators run on the part with data, then the front is padded with NaN to keep index alignment
+    const c = r.c.slice(first) as number[];
+    const v = r.v.slice(first) as number[];
+    const rv = rvol(v, 20);
+    const volRsi = rsi(v, 14);
+    const ud = upDownVolRatio(c, v, 20);
+    const { ratio, momentum } = rrg(c, parent.close.slice(first));
+    const rvPct = rollingPercentile(rv, 120);
+    const pad = (xs: number[]) => [...new Array(first).fill(NaN), ...xs];
+    const rsRatio = pad(ratio), rsMom = pad(momentum);
+    out.push({
+      theme, parent, first,
+      close: pad(c),
+      chg1d: pad(chg(c)),
+      rvol: pad(rv),
+      volRsi: pad(volRsi),
+      udRatio: pad(ud),
+      rsRatio, rsMom,
+      quadrant: rsRatio.map((x, i) => (Number.isFinite(x) && Number.isFinite(rsMom[i]) ? quadrant(x, rsMom[i]) : null)),
+      flow: pad(rv.map((_, i) => flowScore(rvPct[i], volRsi[i], ud[i], momentum[i]))),
+    });
+  }
+  return out;
+}
+
+/** Annualised close-to-close realised volatility over n sessions, in percent. */
+export function realisedVol(c: number[], n = 20): number[] {
+  const out = new Array(c.length).fill(NaN);
+  for (let i = n; i < c.length; i++) {
+    let s = 0, s2 = 0;
+    for (let j = i - n + 1; j <= i; j++) {
+      const r = Math.log(c[j] / c[j - 1]);
+      s += r; s2 += r * r;
+    }
+    const m = s / n;
+    out[i] = Math.sqrt(Math.max(0, (s2 - n * m * m) / (n - 1)) * 252) * 100;
+  }
+  return out;
+}

@@ -45,3 +45,50 @@ body {
 ::-webkit-scrollbar { height: 8px; width: 8px; }
 ::-webkit-scrollbar-thumb { background: #262b35; border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Stat tile: flat at rest. On hover or keyboard focus a fine grid in the entity's color fades in,
+   a soft glow follows the cursor (--mx, --my set from JS) and the edge lights up.
+   The entity color arrives as --c-grid, --c-glow and --c-edge, so this one rule serves every tile. */
+.tile {
+  position: relative;
+  isolation: isolate;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition: box-shadow 0.25s ease;
+}
+.tile::before,
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.tile::before {
+  background-image:
+    linear-gradient(var(--c-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--c-grid) 1px, transparent 1px);
+  background-size: 10px 10px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), #000 10%, transparent 80%);
+}
+.tile::after {
+  background: radial-gradient(130px circle at var(--mx, 50%) var(--my, 50%), var(--c-glow), transparent 70%);
+}
+.tile:hover,
+.tile:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--c-edge), 0 14px 30px -16px var(--c-glow);
+}
+.tile:hover::before,
+.tile:hover::after,
+.tile:focus-visible::before,
+.tile:focus-visible::after {
+  opacity: 1;
+}
+.tile:focus-visible {
+  outline: 2px solid var(--c-edge);
+  outline-offset: 2px;
+}

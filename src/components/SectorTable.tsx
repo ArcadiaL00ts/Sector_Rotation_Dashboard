@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { fmtPct, fmtX } from "../lib/format";
 import type { Model, SectorSeries } from "../lib/model";
 import { spring } from "../lib/motion";
+import { sectorLabel } from "../lib/sectors";
 import { Icon, Panel, QuadrantPill, Sparkline, useDash } from "./ui";
 
 type Col = {
@@ -30,7 +31,7 @@ const COLS: Col[] = [
   { key: "ud", label: "Up/Dn Vol", hint: "20-day up-day volume over down-day volume", get: (s, i) => s.udRatio[i],
     render: (s, i) => <span className={s.udRatio[i] >= 1 ? "text-pos" : "text-neg"}>{Number.isFinite(s.udRatio[i]) ? s.udRatio[i].toFixed(2) : "n/a"}</span> },
   { key: "share", label: "Share shift", hint: "Dollar-volume share vs 60-day norm", get: (s, i) => s.shareDev[i], render: (s, i) => signed(s.shareDev[i], 0) },
-  { key: "flow", label: "Flow", hint: "Composite flow score, 0 to 100", get: (s, i) => s.flow[i],
+  { key: "flow", label: "Participation", hint: "Participation Score, 0 to 100: how much activity is pressing into the sector", get: (s, i) => s.flow[i],
     render: (s, i) => {
       const f = s.flow[i];
       return (
@@ -92,7 +93,7 @@ export function SectorTable({ model, start, asOf, index }: { model: Model; start
                 <motion.tr
                   layout="position" transition={spring.soft} key={s.sector.ticker}
                   onMouseEnter={() => setHoverTicker(s.sector.ticker)} onMouseLeave={() => setHoverTicker(null)}
-                  onClick={() => openSector(s.sector.ticker)}
+                  onClick={() => openSector(s.sector.ticker)} title={sectorLabel(s.sector)}
                   className="tabular cursor-pointer"
                   style={{ background: active ? "rgba(255,255,255,0.04)" : "transparent" }}
                 >
@@ -101,8 +102,7 @@ export function SectorTable({ model, start, asOf, index }: { model: Model; start
                       className="absolute inset-y-1.5 left-0 w-[3px] origin-center rounded-full" style={{ background: s.sector.color }} />
                     <motion.div animate={{ x: active ? 4 : 0 }} transition={spring.snappy} className="flex items-center gap-2.5">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.sector.color }} />
-                      <span className="w-10 font-semibold text-ink">{s.sector.ticker}</span>
-                      <span className="text-ink-2">{s.sector.name}</span>
+                      <span className="font-semibold text-ink">{s.sector.name}</span>
                     </motion.div>
                   </td>
                   <td className="border-t border-line px-3 py-1.5">

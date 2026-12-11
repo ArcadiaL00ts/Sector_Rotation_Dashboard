@@ -192,11 +192,63 @@ export function SectorWheel({ active, size = 40 }: { active: boolean; size?: num
   );
 }
 
+/* ---------- Term Structure: maturity ladder (columns widen with maturity, a light sweeps across) ---------- */
+const LADDER_COLS = [{ x: 2, w: 3 }, { x: 6.5, w: 4 }, { x: 12, w: 4.6 }, { x: 18.1, w: 4 }];
+const LADDER_ROWS = [3, 9.5, 16];
+const LADDER_BASE = [[0.3, 0.55, 0.8, 0.45], [0.6, 0.35, 0.5, 0.9], [0.45, 0.75, 0.3, 0.6]];
+
+export function MaturityLadder({ active, color, size = 22 }: EmblemProps) {
+  return (
+    <svg {...svgProps(size)}>
+      {LADDER_ROWS.map((y, r) => LADDER_COLS.map((c, k) => (
+        <motion.rect key={`${r}${k}`} x={c.x} y={y} width={c.w} height={5} rx={1.2} fill={color} initial={false}
+          animate={{ opacity: active ? [LADDER_BASE[r][k], 1, LADDER_BASE[r][k]] : LADDER_BASE[r][k] }}
+          transition={active ? { duration: 0.5, delay: k * 0.12 + r * 0.03, ease: "easeInOut" } : { duration: 0.2 }} />
+      )))}
+    </svg>
+  );
+}
+
+/* ---------- Options Premium: implied vs realised, the gap between them brackets in ---------- */
+export function PremiumGap({ active, color, size = 22 }: EmblemProps) {
+  return (
+    <svg {...svgProps(size)}>
+      <rect x={3} y={13} width={5.5} height={8.5} rx={1.2} fill={color} opacity={0.4} />
+      <motion.rect x={11} width={5.5} rx={1.2} fill={color} initial={false}
+        animate={{ y: active ? 4 : 7, height: active ? 17.5 : 14.5 }}
+        transition={{ type: "spring", stiffness: 260, damping: 18 }} />
+      <motion.path d="M19.5 7 h1.6 v6 h-1.6" stroke={color} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" initial={false}
+        animate={{ pathLength: active ? [0, 1] : 1, d: active ? "M19.5 4 h1.6 v9 h-1.6" : "M19.5 7 h1.6 v6 h-1.6" }}
+        transition={{ duration: active ? 0.5 : 0.2, delay: active ? 0.15 : 0 }} />
+    </svg>
+  );
+}
+
+/* ---------- Maturity Migration: positions drift from short-dated lanes to longer ones ---------- */
+const LANES = [5, 12, 19];
+const DRIFT = [{ from: 5, to: 10 }, { from: 9, to: 15.5 }, { from: 13, to: 19.5 }];
+
+export function MaturityDrift({ active, color, size = 22 }: EmblemProps) {
+  return (
+    <svg {...svgProps(size)}>
+      {LANES.map((y) => <line key={y} x1={2.5} x2={21.5} y1={y} y2={y} stroke={color} strokeOpacity={0.3} strokeWidth={1.2} strokeLinecap="round" />)}
+      {DRIFT.map((d, i) => (
+        <motion.circle key={i} cy={LANES[i]} r={2.3} fill={color} opacity={0.5 + i * 0.25} initial={false}
+          animate={{ cx: active ? [d.from, d.to] : d.from }}
+          transition={active ? { duration: 0.7, delay: i * 0.1, ease: [0.45, 0, 0.25, 1] } : { duration: 0.25 }} />
+      ))}
+    </svg>
+  );
+}
+
 /* ---------- registry used by Panel ---------- */
 export const EMBLEMS = {
   thermal: ThermalTiles,
   orbit: Orbit,
   transfer: TransferArc,
   steps: RisingSteps,
+  ladder: MaturityLadder,
+  premium: PremiumGap,
+  drift: MaturityDrift,
 } as const;
 export type EmblemName = keyof typeof EMBLEMS;

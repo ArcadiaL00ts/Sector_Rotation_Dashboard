@@ -57,7 +57,7 @@ export function CapitalMovements({ model, start, end, asOf, index }: Props) {
   return (
     <Panel index={index} emblem="transfer" title="Capital Movements" tint="#e9b949"
       subtitle="Share of total sector dollar volume (5-session average), and who is gaining share now">
-      <div className="grid gap-5 lg:grid-cols-[1fr_minmax(220px,260px)]">
+      <div className="grid gap-5 lg:grid-cols-[1fr_minmax(250px,290px)]">
         <div ref={wrapRef} className="relative min-w-0" onMouseLeave={() => { setCol(null); setHoverTicker(null); }}>
           {width > 0 && (
             <svg width={width} height={H} onMouseMove={onMove} className="block cursor-crosshair select-none"
@@ -83,7 +83,7 @@ export function CapitalMovements({ model, start, end, asOf, index }: Props) {
               <text x={width - PAD.r} y={H - 4} textAnchor="end" className="fill-ink-3 text-[10px]">{fmtDate(model.dates[end])}</text>
             </svg>
           )}
-          <FloatingTip show={!!col} x={col?.px ?? 0} y={8} containerWidth={width} width={190}>
+          <FloatingTip show={!!col} x={col?.px ?? 0} y={8} containerWidth={width} width={200}>
             {col && (
               <>
                 <div className="mb-1.5 font-semibold text-ink">{fmtDate(model.dates[start + col.j], { month: "short", day: "numeric", year: "numeric" })}</div>
@@ -92,7 +92,7 @@ export function CapitalMovements({ model, start, end, asOf, index }: Props) {
                     className={`flex items-center justify-between py-[1px] ${hoverTicker === s.sector.ticker ? "text-ink" : "text-ink-2"}`}>
                     <span className="flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-sm" style={{ background: s.sector.color }} />
-                      {s.sector.ticker}
+                      {s.sector.short}
                     </span>
                     <span className="tabular">{v.toFixed(1)}%</span>
                   </div>
@@ -117,11 +117,11 @@ export function CapitalMovements({ model, start, end, asOf, index }: Props) {
                   onMouseEnter={() => setHoverTicker(s.sector.ticker)} onMouseLeave={() => setHoverTicker(null)}
                   onClick={() => openSector(s.sector.ticker)}
                   whileHover={{ x: 2 }}
-                  className={`grid cursor-pointer grid-cols-[42px_1fr_46px] items-center gap-2 rounded-md px-1 py-[3px] text-[11px] transition-colors ${active ? "bg-surface-3" : ""}`}
-                  title={`${s.sector.name}: ${share.toFixed(1)}% of sector dollar volume`}>
-                  <span className="flex items-center gap-1.5 text-left font-medium text-ink-2">
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.sector.color }} />
-                    {s.sector.ticker}
+                  className={`grid cursor-pointer grid-cols-[96px_1fr_40px] items-center gap-2 rounded-md px-1 py-[3px] text-[11px] transition-colors ${active ? "bg-surface-3" : ""}`}
+                  title={`${s.sector.name} (${s.sector.ticker}): ${share.toFixed(1)}% of sector dollar volume`}>
+                  <span className="flex min-w-0 items-center gap-1.5 text-left font-medium text-ink-2">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: s.sector.color }} />
+                    <span className="truncate">{s.sector.short}</span>
                   </span>
                   <span className="relative h-3.5">
                     <span className="absolute left-1/2 top-0 h-full w-px bg-line-2" />

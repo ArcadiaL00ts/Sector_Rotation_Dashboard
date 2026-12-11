@@ -1,12 +1,23 @@
 import { motion } from "motion/react";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { withAlpha } from "../lib/color";
 import { fmtPct, fmtX } from "../lib/format";
 import type { Model } from "../lib/model";
 import { spring } from "../lib/motion";
+import { sectorLabel } from "../lib/sectors";
 import { Sparkline, useDash } from "./ui";
 
-/** Sector chips ranked by Flow Score on the selected session. Reorders with a layout animation. */
+/** Moves the tile's cursor glow without a React render. */
+export const trackCursor = (e: React.MouseEvent<HTMLElement>) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+};
+
+export const tileVars = (c: string) =>
+  ({ "--c-grid": withAlpha(c, 0.16), "--c-glow": withAlpha(c, 0.24), "--c-edge": withAlpha(c, 0.6) }) as CSSProperties;
+
+/** Sector tiles ranked by Participation Score on the selected session. Reorders with a layout animation. */
 export function PulseStrip({ model, asOf }: { model: Model; asOf: number }) {
   const { hoverTicker, setHoverTicker, openSector } = useDash();
   const ranked = useMemo(
@@ -28,28 +39,28 @@ export function PulseStrip({ model, asOf }: { model: Model; asOf: number }) {
             transition={spring.soft}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: dim ? 0.5 : 1, y: 0 }}
-            whileHover={{ y: -5, scale: 1.035, boxShadow: `0 14px 30px -12px ${withAlpha(c, 0.55)}, inset 0 0 0 1px ${withAlpha(c, 0.55)}` }}
+            whileHover={{ y: -3 }}
             whileTap={{ scale: 0.97 }}
             onHoverStart={() => setHoverTicker(s.sector.ticker)}
             onHoverEnd={() => setHoverTicker(null)}
+            onFocus={() => setHoverTicker(s.sector.ticker)}
+            onBlur={() => setHoverTicker(null)}
+            onMouseMove={trackCursor}
             onClick={() => openSector(s.sector.ticker)}
-            style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}
-            className="group relative cursor-pointer overflow-hidden rounded-xl bg-surface/90 p-3 text-left"
+            title={`${sectorLabel(s.sector)}: Participation ${Number.isFinite(flow) ? flow.toFixed(0) : "n/a"}`}
+            style={tileVars(c)}
+            className="tile cursor-pointer rounded-xl p-3 text-left"
           >
-            <span className="pointer-events-none absolute inset-x-0 top-0 h-0.5 opacity-70" style={{ background: c }} />
-            <span className="pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-40"
-              style={{ background: c }} />
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                <span className="h-2 w-2 rounded-full" style={{ background: c }} />
-                {s.sector.ticker}
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c }} />
+                <span className="truncate">{s.sector.short}</span>
               </span>
-              <span className="tabular text-[10px] text-ink-3">#{rank + 1}</span>
+              <span className="tabular shrink-0 text-[10px] text-ink-3">#{rank + 1}</span>
             </div>
-            <div className="truncate text-[11px] text-ink-3">{s.sector.short}</div>
-            <div className="mt-2 flex items-end justify-between gap-1">
+            <div className="mt-2.5 flex items-end justify-between gap-1">
               <div>
-                <div className="text-[9px] uppercase tracking-wider text-ink-3">Flow</div>
+                <div className="text-[10px] text-ink-3">Participation</div>
                 <div className="tabular text-xl font-semibold leading-none text-ink">{Number.isFinite(flow) ? flow.toFixed(0) : "n/a"}</div>
               </div>
               <Sparkline values={s.close.slice(Math.max(0, asOf - 20), asOf + 1)} color={c} width={58} height={26} />

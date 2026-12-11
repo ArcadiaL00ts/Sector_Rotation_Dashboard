@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { fmtPct, fmtX } from "../lib/format";
 import type { Model } from "../lib/model";
 import { fadeUp, spring } from "../lib/motion";
+import { sectorLabel } from "../lib/sectors";
 import { Icon, QuadrantPill, useDash } from "./ui";
 
 const avg = (xs: number[]) => {
@@ -35,13 +36,12 @@ export function RotationRead({ model, asOf }: { model: Model; asOf: number }) {
     <motion.button
       layout transition={spring.soft} whileHover={{ x: 3 }}
       onMouseEnter={() => setHoverTicker(s.sector.ticker)} onMouseLeave={() => setHoverTicker(null)}
-      onClick={() => openSector(s.sector.ticker)}
+      onClick={() => openSector(s.sector.ticker)} title={sectorLabel(s.sector)}
       className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-surface-3"
     >
-      <span className="flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full" style={{ background: s.sector.color }} />
-        <span className="font-semibold text-ink">{s.sector.ticker}</span>
-        <span className="hidden text-ink-3 sm:inline">{s.sector.short}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.sector.color }} />
+        <span className="truncate font-semibold text-ink">{s.sector.short}</span>
       </span>
       <span className="flex items-center gap-3">
         <span className="tabular text-ink-2">{fmtX(s.rvol[asOf])}</span>
@@ -61,7 +61,7 @@ export function RotationRead({ model, asOf }: { model: Model; asOf: number }) {
           <Icon name="shuffle" size={13} /> Regime
         </div>
         <div className="text-2xl font-semibold tracking-tight text-ink">{regime}</div>
-        <p className="mt-1 text-xs text-ink-2">Cyclical vs defensive flow, 5-session average</p>
+        <p className="mt-1 text-xs text-ink-2">Cyclical vs defensive participation, 5-session average</p>
         <div className="relative mt-4 h-2 rounded-full" style={{ background: "linear-gradient(90deg,#2a9fc9,#262b34 50%,#e76624)" }}>
           <motion.div initial={false} animate={{ left: `${50 + t * 50}%` }} transition={spring.gentle}
             className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bg bg-ink shadow-lg" />
@@ -92,9 +92,9 @@ export function RotationRead({ model, asOf }: { model: Model; asOf: number }) {
           {read.shifts.map(({ s, from, to }) => (
             <motion.button key={s.sector.ticker} whileHover={{ x: 3 }} transition={spring.snappy}
               onMouseEnter={() => setHoverTicker(s.sector.ticker)} onMouseLeave={() => setHoverTicker(null)}
-              onClick={() => openSector(s.sector.ticker)}
+              onClick={() => openSector(s.sector.ticker)} title={sectorLabel(s.sector)}
               className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-xs hover:bg-surface-3">
-              <span className="w-10 text-left font-semibold text-ink">{s.sector.ticker}</span>
+              <span className="w-24 truncate text-left font-semibold text-ink">{s.sector.short}</span>
               <QuadrantPill q={from} />
               <span className="text-ink-3">to</span>
               <QuadrantPill q={to} />
