@@ -65,12 +65,41 @@ vite.config.ts  dev server, including the POST /api/refresh endpoint
 
 ## Options data
 
-Option chains have no free history, so the dashboard builds its own: one snapshot per session. Raw snapshots never go into this repository; they live in a separate folder, by default `../Sector_Rotation_Data` next to this repo (override with the `OPTIONS_DATA_DIR` environment variable).
+Option chains have no free history, so the dashboard builds its own: one snapshot per session, collected after the close. Raw snapshots never go into this repository; they live in a separate folder, by default `../Sector_Rotation_Data` next to this repo (override with the `OPTIONS_DATA_DIR` environment variable). The collector creates the folder on its first run.
 
-- **Automatic:** keep that folder as a clone of a private GitHub repository whose scheduled Actions workflow runs `scripts/fetch-options.ts` after each close and commits the snapshot. `npm run dev` and the Refresh button pull it and rebuild `public/data/options.json`.
-- **By hand:** run `npm run fetch:options` after 16:15 New York time on a trading day, then `npm run sync:options` (or press Refresh data).
+**Your history starts the day you start collecting.** Yahoo's terms do not allow sharing collected data, so every user builds their own. The panels fill in from the first snapshot, Options Sentiment appears after 20 sessions (about four weeks), and a missed session cannot be collected later. Without any snapshots the Options tab shows how to start, and the rest of the dashboard works as usual.
 
-Without that folder the Options tab explains how to set it up, and everything else works as before.
+Pick one of three ways to collect:
+
+**1. By hand.** On a trading day, after 16:15 New York time and before midnight New York time, run:
+
+```bash
+npm run fetch:options   # saves today's snapshot (a few minutes)
+npm run sync:options    # rebuilds public/data/options.json, or press Refresh data
+```
+
+**2. Windows Task Scheduler** (your PC must be on at that time). In PowerShell, from the dashboard folder, set the time to your local equivalent of about 17:30 New York time (for example 22:30 in London, 06:30 the next morning in Singapore):
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c cd /d `"$PWD`" && npm run fetch:options"
+$trigger = New-ScheduledTaskTrigger -Daily -At 22:30
+Register-ScheduledTask -TaskName "Sector options snapshot" -Action $action -Trigger $trigger
+```
+
+It runs every day: on weekends and market holidays the collector sees no new session and exits without saving anything. `npm run dev` and Refresh data rebuild the Options tab from what it saved.
+
+**3. GitHub Actions in a private repository** (collects even when your PC is off):
+
+1. On GitHub, create a new **private** repository, for example `Sector_Rotation_Data`. It must stay private, because the snapshots are raw Yahoo data for personal use only.
+2. Clone it next to this repo, so the two folders sit side by side:
+   ```bash
+   cd ..
+   git clone https://github.com/<you>/Sector_Rotation_Data.git
+   ```
+3. Copy [`templates/options-collector.yml`](templates/options-collector.yml) into it as `.github/workflows/collect.yml`, then commit and push. Pushing a workflow file needs the `workflow` permission; with the GitHub CLI, run `gh auth refresh -s workflow` first.
+4. On GitHub, open the repository's **Actions** tab, choose *Collect options snapshot*, and click **Run workflow** with *force* ticked to test it. The run should commit a `raw/<date>/` folder.
+
+After that it runs every weekday after the close. `npm run dev` and Refresh data pull the new snapshots and rebuild the Options tab.
 
 ## Notes
 

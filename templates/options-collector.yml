@@ -1,0 +1,74 @@
+# Template: automatic options collection with GitHub Actions.
+#
+# Do not use this file in the dashboard repo itself. Copy it into your own PRIVATE repository as
+# .github/workflows/collect.yml (see "Options data" in the README for the full steps).
+# Keep that repository private: the snapshots are raw Yahoo Finance data, for personal use only.
+#
+# Each run checks out the public dashboard repo for the collector code, saves one snapshot into
+# raw/YYYY-MM-DD/ and commits it. If you use a fork, change `repository:` below to your fork.
+# A run takes a few minutes, well inside the free Actions minutes for private repositories.
+
+name: Collect options snapshot
+
+# 21:45 UTC on weekdays: 16:45 New York time in winter, 17:45 in summer, after the close either way.
+# The collector itself skips market holidays (it checks the date of the last SPY trade).
+on:
+  schedule:
+    - cron: "45 21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Collect even if the session has not closed (testing only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out this data repo
+        uses: actions/checkout@v4
+        with:
+          path: data
+
+      - name: Check out the public dashboard (collector code)
+        uses: actions/checkout@v4
+        with:
+          repository: ArcadiaL00ts/Sector_Rotation_Dashboard
+          ref: main
+          path: app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Collect
+        working-directory: app
+        run: npx tsx scripts/fetch-options.ts --out "$GITHUB_WORKSPACE/data" ${{ inputs.force && '--force' || '' }}
+
+      - name: Commit snapshot
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add raw
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+          else
+            git commit -m "Options snapshot $(ls raw | sort | tail -1)"
+            git push
+          fi

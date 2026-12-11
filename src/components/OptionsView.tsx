@@ -34,8 +34,14 @@ export function OptionsView({ model, options, asOf, setAsOf }: Props) {
         <h2 className="text-[15px] font-semibold text-ink">No options data yet</h2>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
           Option chains have no free history, so this tab builds its own: one snapshot per session, collected after the close
-          into a separate data folder. To set it up, clone the data repository next to this one (or point <code className="text-ink">OPTIONS_DATA_DIR</code> at
-          it), or collect a snapshot yourself after 16:15 New York time with <code className="text-ink">npm run fetch:options</code>. Then press Refresh data.
+          into a separate data folder. Your history starts the day you start collecting. To try it now, run{" "}
+          <code className="text-ink">npm run fetch:options</code> after 16:15 New York time on a trading day, then press Refresh data.
+        </p>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
+          To collect automatically, use Windows Task Scheduler or a private GitHub repository with the ready-made workflow. Both are
+          explained step by step in the{" "}
+          <a href="https://github.com/ArcadiaL00ts/Sector_Rotation_Dashboard#options-data" target="_blank" rel="noreferrer"
+            className="text-ink underline decoration-ink-3 underline-offset-2 hover:decoration-ink">README, under Options data</a>.
         </p>
         {options.error && <p className="mt-2 text-[12px] text-ink-3">Details: options.json could not be loaded ({options.error}).</p>}
         <p className="mt-2 text-[12px] text-ink-3">The rest of the dashboard works without it.</p>
