@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { DIVERGING_STOPS, diverging } from "../lib/color";
 import { fmtVol } from "../lib/format";
 import type { Model } from "../lib/model";
-import { BUCKETS, ratio, type OptionsData } from "../lib/options";
+import { BUCKETS, oiNotUpdated, ratio, type OptionsData } from "../lib/options";
 import { bucketMedians, dayFor, TERM_METRICS, type TermMetricKey } from "../lib/optionsView";
 import { sectorLabel } from "../lib/sectors";
 import { FloatingTip, Panel, Segmented, TipRow, useDash, useWidth } from "./ui";
@@ -19,6 +19,8 @@ export function TermStructureHeatMap({ model, data, date, index }: { model: Mode
   const m = TERM_METRICS[metric];
   const meds = useMemo(() => bucketMedians(model, data, date, metric), [model, data, date, metric]);
 
+  const oiOld = useMemo(() => oiNotUpdated(data, date), [data, date]);
+
   const cells = useMemo(() => model.sectors.map((s) => {
     const d = dayFor(data, s.sector.ticker, date);
     return BUCKETS.map((_, b) => {
@@ -26,10 +28,11 @@ export function TermStructureHeatMap({ model, data, date, index }: { model: Mode
       if (!B) return { kind: "na" as const, v: NaN, color: diverging(NaN) };
       if (!B.expiries) return { kind: "none" as const, v: NaN, color: diverging(NaN) };
       if (B.thin) return { kind: "thin" as const, v: NaN, color: THIN_BG };
+      if (metric === "oiChg" && oiOld) return { kind: "old" as const, v: NaN, color: diverging(NaN) };
       const v = m.value(B);
       return { kind: Number.isFinite(v) ? "ok" as const : "na" as const, v, color: diverging(m.intensity(v, meds[b])) };
     });
-  }), [model, data, date, m, meds]);
+  }), [model, data, date, metric, m, meds, oiOld]);
 
   const ts = tip ? model.sectors[tip.r] : null;
   const tb = ts ? dayFor(data, ts.sector.ticker, date)?.buckets[tip!.b] : null;
@@ -75,7 +78,7 @@ export function TermStructureHeatMap({ model, data, date, index }: { model: Mode
                       onMouseMove={(e) => onCell(e, r, b)} onClick={() => openSector(s.sector.ticker)}
                       style={{ background: c.color, boxShadow: tip?.r === r && tip?.b === b ? "inset 0 0 0 1.5px #fff" : undefined }}
                       className="tabular grid h-8 cursor-pointer place-items-center rounded-md text-[11px] font-medium text-ink">
-                      {c.kind === "ok" ? m.fmt(c.v) : c.kind === "thin" ? <span className="text-ink-3">thin</span> : c.kind === "none" ? <span className="text-ink-3">no expiry</span> : <span className="text-ink-3">n/a</span>}
+                      {c.kind === "ok" ? m.fmt(c.v) : c.kind === "thin" ? <span className="text-ink-3">thin</span> : c.kind === "none" ? <span className="text-ink-3">no expiry</span> : c.kind === "old" ? <span className="text-ink-3">not updated</span> : <span className="text-ink-3">n/a</span>}
                     </motion.div>
                   ))}
                 </motion.div>
@@ -97,7 +100,7 @@ export function TermStructureHeatMap({ model, data, date, index }: { model: Mode
                     <TipRow label="Put/call OI" value={fmtR(ratio(tb.putOi, tb.callOi))} />
                     <TipRow label="Downside skew" value={Number.isFinite(tb.rr25) ? `${tb.rr25 > 0 ? "+" : ""}${tb.rr25.toFixed(1)} pts` : "n/a"} />
                     <TipRow label="ATM IV" value={Number.isFinite(tb.atmIv) ? `${tb.atmIv.toFixed(1)}%` : "n/a"} />
-                    <TipRow label="Net OI change" value={Number.isFinite(tb.oiChgPct) ? `${tb.oiChgPct > 0 ? "+" : ""}${tb.oiChgPct.toFixed(1)}%` : "n/a"} />
+                    <TipRow label="Net OI change" value={oiOld ? "not updated" : Number.isFinite(tb.oiChgPct) ? `${tb.oiChgPct > 0 ? "+" : ""}${tb.oiChgPct.toFixed(1)}%` : "n/a"} />
                     <TipRow label="Open interest" value={fmtVol(tb.callOi + tb.putOi)} />
                     <TipRow label="Volume (this session)" value={fmtVol(tb.callVol + tb.putVol)} />
                     {tb.stale > 0 && <div className="mt-1 text-[11px] text-ink-3">{tb.stale} of {tb.expiries} expiries had frozen data and were left out of IV, skew and OI change.</div>}

@@ -3,7 +3,7 @@ import type { OptionsState } from "../hooks/useMarketData";
 import { fmtDate } from "../lib/format";
 import type { Model } from "../lib/model";
 import { spring } from "../lib/motion";
-import { MIN_HISTORY, sessionsUpTo } from "../lib/options";
+import { MIN_HISTORY, oiNotUpdated, sessionsUpTo } from "../lib/options";
 import { MaturityMigration } from "./MaturityMigration";
 import { OptionsPremium } from "./OptionsPremium";
 import { OptionsRead } from "./OptionsRead";
@@ -80,6 +80,9 @@ export function OptionsView({ model, options, asOf, setAsOf }: Props) {
           </span>
         )}
         <span className="text-ink-3">Open interest is as of the prior session. Buy or sell direction is not observable.</span>
+        {oiNotUpdated(data, date) && (
+          <span className="text-[#e9b949]">Yahoo had not updated open interest when this snapshot was taken, so OI change is unknown and put/call OI is one update old.</span>
+        )}
       </div>
 
       {!has ? (

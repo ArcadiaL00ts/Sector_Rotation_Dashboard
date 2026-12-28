@@ -557,6 +557,7 @@ export function Methodology() {
               read={[
                 <>Matching by contract means expiring options rolling off are never read as positions being closed.</>,
                 <>Open interest is published once a day, so a snapshot's OI reflects the prior session.</>,
+                <>If no open interest moved in any sector or theme, Yahoo had not published new figures yet. The change then reads "not updated" instead of 0%, and the next snapshot's change covers both sessions.</>,
               ]}
               watch="Rising OI means more contracts are open, not who opened them. Whether a trade was a buy or a sell, and whether it opened or closed a position, is not observable from free data, so any read of rolling or fresh positioning is an estimate."
             />

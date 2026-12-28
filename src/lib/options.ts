@@ -331,6 +331,16 @@ export function totals(d: TickerDay) {
 /** Snapshots on or before a date, for "building history: N of 20". */
 export const sessionsUpTo = (data: OptionsData, date: string) => data.dates.filter((d) => d <= date).length;
 
+/**
+ * True when open interest did not move in any bucket of any ticker since the previous snapshot. That does not
+ * happen across a whole session: it means Yahoo had not published new open interest when the snapshot was
+ * taken, so the change is unknown, not zero.
+ */
+export function oiNotUpdated(data: OptionsData, date: string): boolean {
+  const compared = Object.values(data.tickers).flatMap((days) => days[date]?.buckets ?? []).filter((b) => Number.isFinite(b.oiChgPct));
+  return compared.length > 0 && compared.every((b) => b.oiChg === 0);
+}
+
 /** Percentile (0..100) of the value on `date` within this ticker's own snapshot history, or NaN below MIN_HISTORY. */
 export function historyPercentile(data: OptionsData, ticker: string, date: string, get: (d: TickerDay) => number): number {
   const days = data.tickers[ticker];

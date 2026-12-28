@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeSnapshot, bsDelta, bsPrice, bucketOf, despike, constantMaturity, GATE, historyPercentile, impliedVol, MIN_HISTORY,
-  normCdf, optionsSentiment, quoteMid, totals, type OptionsData, type Row, type Snapshot, type TickerDay,
+  normCdf, oiNotUpdated, optionsSentiment, quoteMid, totals, type OptionsData, type Row, type Snapshot, type TickerDay,
 } from "./options";
 import { alignToDates } from "../../scripts/fetch-core";
 import { buildThemes, realisedVol, type Model, type RawThemes, type SectorSeries } from "./model";
@@ -207,6 +207,30 @@ describe("history gates", () => {
     expect(historyPercentile(data, "XLF", last, (d) => d.rr30)).toBe(100);
     expect(optionsSentiment(data, "XLF", last)).toBe(0);
     expect(totals(data.tickers.XLF[last]).pcOi).toBeCloseTo(3.4, 8);
+  });
+});
+
+describe("oiNotUpdated", () => {
+  const prev = chain("2026-12-09", 100, ["2026-12-24"], () => 1000);
+  const same = chain("2026-12-10", 100, ["2026-12-24"], () => 1000);
+  const moved = chain("2026-12-10", 100, ["2026-12-24"], () => 1010);
+  const make = (...days: TickerDay[]): OptionsData => ({
+    builtAt: "", dates: ["2026-12-10"], failures: {},
+    tickers: Object.fromEntries(days.map((d, i) => [`T${i}`, { "2026-12-10": d }])),
+  });
+
+  it("flags a session where no ticker's open interest moved", () => {
+    expect(oiNotUpdated(make(analyzeSnapshot(same, 4, prev), analyzeSnapshot(same, 4, prev)), "2026-12-10")).toBe(true);
+  });
+
+  it("one ticker moving is enough to trust the zeros elsewhere", () => {
+    expect(oiNotUpdated(make(analyzeSnapshot(same, 4, prev), analyzeSnapshot(moved, 4, prev)), "2026-12-10")).toBe(false);
+  });
+
+  it("does not flag a first snapshot or a date without one", () => {
+    const data = make(analyzeSnapshot(same, 4, null));
+    expect(oiNotUpdated(data, "2026-12-10")).toBe(false);
+    expect(oiNotUpdated(data, "2026-12-11")).toBe(false);
   });
 });
 
